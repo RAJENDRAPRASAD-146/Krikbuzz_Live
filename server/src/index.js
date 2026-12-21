@@ -18,6 +18,8 @@ app.get("/", (req, res) => {
   });
 });
 
+// imports
+
 connectDB ()
     .then(() => {
         app.listen(PORT, () => {
