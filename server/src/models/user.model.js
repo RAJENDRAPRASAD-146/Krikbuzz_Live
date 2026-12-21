@@ -2,6 +2,7 @@
 import mongoose, { Schema } from "mongoose";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
+import crypto from "crypto";
 
 const userSchema = new Schema(
     {
@@ -32,6 +33,10 @@ const userSchema = new Schema(
             enum: ["fan", "admin"],
             default: "fan",
             required: true,
+        },
+        refreshToken: {
+            type: String,
+            select: false,
         },
     },
     {
@@ -66,10 +71,32 @@ userSchema.methods.generateAccessToken = function () {
     );
 };
 
-// Remove sensitive fields from JSON responses
+// Generate JWT refresh token
+userSchema.methods.generateRefreshToken = function () {
+    return jwt.sign(
+        {
+            _id: this._id,
+        },
+        process.env.REFRESH_TOKEN_SECRET,
+        {
+            expiresIn: process.env.REFRESH_TOKEN_EXPIRY,
+        }
+    );
+};
+
+// Hash refresh token before database storage
+userSchema.methods.hashRefreshToken = function (refreshToken) {
+    return crypto
+        .createHash("sha256")
+        .update(refreshToken)
+        .digest("hex");
+};
+
+// Remove sensitive fields from JSON
 userSchema.set("toJSON", {
     transform: function (doc, ret) {
         delete ret.password;
+        delete ret.refreshToken;
         delete ret.__v;
         return ret;
     },

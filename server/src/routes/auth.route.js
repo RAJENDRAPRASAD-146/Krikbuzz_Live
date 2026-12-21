@@ -1,9 +1,9 @@
 
 import { Router } from "express";
 
-import { userRegisterValidator } from "../validators/user.validator.js";
+import { userLoginValidator, userRegisterValidator } from "../validators/user.validator.js";
 import { validate } from "../middlewares/validator.middleware.js";
-import { signup } from "../controllers/auth.controller.js";
+import { login, signup } from "../controllers/auth.controller.js";
 
 const router = Router();
 
@@ -13,6 +13,14 @@ router
         userRegisterValidator(),
         validate,
         signup
+    );
+
+router
+    .route("/login")
+    .post(
+        userLoginValidator(),
+        validate,
+        login
     );
 
 export default router;

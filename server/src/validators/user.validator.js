@@ -36,6 +36,29 @@ const userRegisterValidator = () => {
     ];
 };
 
+
+const userLoginValidator = () => {
+    return [
+        // 1. Validate email
+        body("email")
+            .trim()
+            .notEmpty()
+            .withMessage("Email is required")
+            .isEmail()
+            .withMessage("Invalid email address")
+            .normalizeEmail(),
+
+        // 2. Validate password
+        body("password")
+            .notEmpty()
+            .withMessage("Password is required")
+            .isString()
+            .withMessage("Password must be a string")
+    ];
+};
+
+
 export {
-    userRegisterValidator
+    userRegisterValidator,
+    userLoginValidator
 };
