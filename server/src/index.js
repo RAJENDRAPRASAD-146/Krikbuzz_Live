@@ -1,6 +1,7 @@
 import app from "./app.js";
 
 import dotenv from "dotenv";
+import connectDB from "./db/index.js";
 
 dotenv.config({
   path: "./.env",
@@ -17,6 +18,13 @@ app.get("/", (req, res) => {
   });
 });
 
-app.listen(PORT, () => {
-  console.log(`app is listening at ${PORT}`);
-});
+connectDB ()
+    .then(() => {
+        app.listen(PORT, () => {
+            console.log(`Server running on port ${PORT}`);
+        });
+    })
+    .catch((error) => {
+        console.error("Server startup failed:", error);
+        process.exit(1);
+    });
