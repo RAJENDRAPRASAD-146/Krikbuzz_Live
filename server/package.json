@@ -26,7 +26,8 @@
     "jsonwebtoken": "^9.0.3",
     "mailgen": "^2.0.38",
     "mongoose": "^9.13.6",
-    "nodemailer": "^10.6.10"
+    "nodemailer": "^10.6.10",
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "nodemon": "3.1.14",

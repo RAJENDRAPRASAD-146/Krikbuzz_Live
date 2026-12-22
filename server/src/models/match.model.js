@@ -183,6 +183,11 @@ const matchSchema = new mongoose.Schema(
                 default: null
             }
         },
+        lastBallSeq: {
+                type: Number,
+                default: 0,
+                min: 0
+        },
 
         // Interruption management
         interruptions: {

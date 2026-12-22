@@ -7,6 +7,7 @@ import { ApiError } from "../utils/ApiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { calculateMatchScoreboard } from "../services/scoreboard.service.js";
 
+
 export const createBall = asyncHandler(async (req, res) => {
     const { id } = req.params;
 
@@ -38,12 +39,12 @@ export const createBall = asyncHandler(async (req, res) => {
         );
     }
 
-    // 3. Check innings
-    if (innings < 1 || innings > 2) {
+    // 3. Validate innings
+    if (![1, 2].includes(innings)) {
         throw new ApiError(400, "Invalid innings");
     }
 
-    // 4. Check runs consistency
+    // 4. Validate total runs
     if (runs.total !== runs.batter + runs.extras) {
         throw new ApiError(
             400,
@@ -51,31 +52,80 @@ export const createBall = asyncHandler(async (req, res) => {
         );
     }
 
-    // 5. Validate delivery legality against extras
-    const illegalExtras = ["wide", "no-ball"];
+    // 5. Validate extras consistency
+    const extrasType = extras?.type ?? null;
+    const extrasRuns = extras?.runs ?? 0;
 
-    if (
-        extras?.type &&
-        illegalExtras.includes(extras.type) &&
-        isLegalDelivery
-    ) {
+    if (runs.extras !== extrasRuns) {
+        throw new ApiError(
+            400,
+            "Runs extras must equal extras.runs"
+        );
+    }
+
+    // 6. Validate delivery legality
+    const illegalDeliveryTypes = ["wide", "no-ball"];
+
+    const expectedLegalDelivery =
+        !illegalDeliveryTypes.includes(extrasType);
+
+    if (isLegalDelivery !== expectedLegalDelivery) {
         throw new ApiError(
             400,
             "Wide and no-ball deliveries cannot be legal deliveries"
         );
     }
 
-    // 6. Generate next sequence number
-    // This basic implementation will be made atomic later.
-    const lastBall = await Ball.findOne({ matchId: id })
-        .sort({ seq: -1 })
-        .select("seq");
+    // 7. Validate wicket information
+    if (isWicket) {
+        if (!wicket?.playerOut || !wicket?.kind) {
+            throw new ApiError(
+                400,
+                "Wicket requires playerOut and wicket kind"
+            );
+        }
+    } else if (wicket?.playerOut || wicket?.kind) {
+        throw new ApiError(
+            400,
+            "Wicket information cannot be provided without a wicket"
+        );
+    }
 
-    const nextSeq = lastBall ? lastBall.seq + 1 : 1;
+    // 8. Atomically allocate the next sequence number
+    const matchForSequence = await Match.findOneAndUpdate(
+        {
+            matchId: id,
+            status: "live"
+        },
+        {
+            $inc: {
+                lastBallSeq: 1
+            }
+        },
+        {
+            new: true,
+            runValidators: true
+        }
+    );
 
-    // 7. Persist delivery
+    if (!matchForSequence) {
+        const matchExists = await Match.exists({ matchId: id });
+
+        if (!matchExists) {
+            throw new ApiError(404, "Match not found");
+        }
+
+        throw new ApiError(
+            400,
+            "Cannot add a ball unless the match is live"
+        );
+    }
+
+    const nextSeq = matchForSequence.lastBallSeq;
+
+    // 9. Persist delivery
     const ball = await Ball.create({
-        match: match._id,
+        match: matchForSequence._id,
         matchId: id,
         seq: nextSeq,
         innings,
@@ -87,15 +137,17 @@ export const createBall = asyncHandler(async (req, res) => {
         extras,
         isLegalDelivery,
         isWicket: isWicket ?? false,
-        wicket
+        wicket: isWicket ? wicket : undefined
     });
 
+    // 10. Return response
     return res.status(201).json({
         success: true,
         message: "Ball recorded successfully",
         data: ball
     });
 });
+
 
 export const getMatchBalls = asyncHandler(async (req, res) => {
     const { id } = req.params;
@@ -120,7 +172,6 @@ export const getMatchBalls = asyncHandler(async (req, res) => {
         data: balls
     });
 });
-
 
 
 export const getMatchScoreboard = asyncHandler(async (req, res) => {

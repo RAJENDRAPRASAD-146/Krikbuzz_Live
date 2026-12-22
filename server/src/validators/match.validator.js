@@ -2,7 +2,7 @@
 import { body } from "express-validator";
 
 export const createMatchValidator = () => {
-    [
+    return [
 
     // Match ID
     body("matchId")
@@ -147,7 +147,7 @@ export const createMatchValidator = () => {
 
 
 export const updateMatchStatusValidator = () => {
-    [
+    return [
     body("status")
         .isString()
         .withMessage("Status must be a string")

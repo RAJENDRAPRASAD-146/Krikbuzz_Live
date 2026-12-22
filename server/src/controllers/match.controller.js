@@ -7,10 +7,6 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 // @route   POST /api/matches
 // @access  Admin
 
-import { Match } from "../models/match.model.js";
-import { ApiError } from "../utils/ApiError.js";
-import { asyncHandler } from "../utils/asyncHandler.js";
-
 export const createMatch = asyncHandler(async (req, res) => {
     const {
         matchId,

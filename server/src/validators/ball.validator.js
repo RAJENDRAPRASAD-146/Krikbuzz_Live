@@ -1,7 +1,8 @@
 
 import { body, param, query } from "express-validator";
 
-export const createBallValidator = [
+export const createBallValidator = () => {
+    return [
     body("innings")
         .isInt({ min: 1, max: 2 })
         .withMessage("Innings must be either 1 or 2")
@@ -96,9 +97,11 @@ export const createBallValidator = [
         .trim()
         .notEmpty()
         .withMessage("Wicket kind is required")
-];
+    ]
+}
 
-export const getMatchBallsValidator = [
+export const getMatchBallsValidator = () => {
+    return [
     param("id")
         .isString()
         .withMessage("Match ID must be a string")
@@ -113,4 +116,5 @@ export const getMatchBallsValidator = [
         .withMessage("Sequence number must be a non-negative integer")
         .bail()
         .toInt()
-];
+    ]
+}
