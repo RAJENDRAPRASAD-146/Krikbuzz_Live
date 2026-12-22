@@ -50,7 +50,7 @@ const signup = asyncHandler(async (req, res) => {
 });
 
 
-const login = asyncHandler(async (req, res) => {
+const   login = asyncHandler(async (req, res) => {
     const { email, password } = req.body;
 
     // 1. Validate input
