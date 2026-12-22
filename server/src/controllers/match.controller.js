@@ -6,76 +6,49 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 // @desc    Create a new match
 // @route   POST /api/matches
 // @access  Admin
+
+import { Match } from "../models/match.model.js";
+import { ApiError } from "../utils/ApiError.js";
+import { asyncHandler } from "../utils/asyncHandler.js";
+
 export const createMatch = asyncHandler(async (req, res) => {
-    const { matchId, teamA, teamB, totalOvers } = req.body;
+    const {
+        matchId,
+        teamA,
+        teamB,
+        matchTitle,
+        seriesName,
+        matchNumber,
+        format,
+        scheduledStartTime,
+        timeZone,
+        venue,
+        totalOvers
+    } = req.body;
 
-    // 1. Validate required fields
-    if (
-        !matchId ||
-        typeof matchId !== "string" ||
-        !matchId.trim()
-    ) {
-        throw new ApiError(400, "Valid match ID is required");
+    // Check whether the match already exists
+    const existingMatch = await Match.findOne({ matchId });
+
+    if (existingMatch) {
+        throw new ApiError(409, "Match already exists");
     }
 
-    if (
-        !teamA ||
-        typeof teamA !== "string" ||
-        !teamA.trim()
-    ) {
-        throw new ApiError(400, "Valid Team A name is required");
-    }
+    // Create match
+    const match = await Match.create({
+        matchId,
+        teamA,
+        teamB,
+        matchTitle,
+        seriesName,
+        matchNumber,
+        format,
+        scheduledStartTime,
+        timeZone,
+        venue,
+        totalOvers,
+        createdBy: req.user._id
+    });
 
-    if (
-        !teamB ||
-        typeof teamB !== "string" ||
-        !teamB.trim()
-    ) {
-        throw new ApiError(400, "Valid Team B name is required");
-    }
-
-    if (
-        !Number.isInteger(totalOvers) ||
-        totalOvers <= 0
-    ) {
-        throw new ApiError(
-            400,
-            "Total overs must be a positive integer"
-        );
-    }
-
-    // 2. Prevent the same team from playing against itself
-    if (teamA.trim().toLowerCase() === teamB.trim().toLowerCase()) {
-        throw new ApiError(
-            400,
-            "Team A and Team B cannot be the same"
-        );
-    }
-
-    // 3. Create match
-    // Status and currentInnings use schema defaults.
-    let match;
-
-    try {
-        match = await Match.create({
-            matchId: matchId.trim(),
-            teamA: teamA.trim(),
-            teamB: teamB.trim(),
-            totalOvers
-        });
-    } catch (error) {
-        // Handle duplicate matchId
-        if (error.code === 11000) {
-            throw new ApiError(
-                409,
-                "A match with this ID already exists"
-            );
-        }
-
-        throw error;
-    }
-
-    // 4. Send response
     return res.status(201).json({
         success: true,
         message: "Match created successfully",
@@ -124,3 +97,73 @@ export const getMatchById = asyncHandler(async (req, res) => {
         data: match
     });
 });
+
+
+export const updateMatchStatus = asyncHandler(async (req, res) => {
+    const { id } = req.params;
+    const { status, reason, expectedResumeAt } = req.body;
+
+    const match = await Match.findOne({ matchId: id });
+
+    if (!match) {
+        throw new ApiError(404, "Match not found");
+    }
+
+    const allowedTransitions = {
+        upcoming: ["live", "abandoned"],
+        live: ["interrupted", "completed", "abandoned"],
+        interrupted: ["live", "completed", "abandoned"],
+        completed: [],
+        abandoned: []
+    };
+
+    const currentStatus = match.status;
+
+    if (!allowedTransitions[currentStatus].includes(status)) {
+        throw new ApiError(
+            400,
+            `Cannot change match status from ${currentStatus} to ${status}`
+        );
+    }
+
+    // Match starts
+    if (currentStatus === "upcoming" && status === "live") {
+        match.actualStartTime = new Date();
+    }
+
+    // Match is interrupted
+    if (status === "interrupted") {
+        match.interruptions.push({
+            reason,
+            expectedResumeAt: expectedResumeAt || null,
+            startedAt: new Date(),
+            managedBy: req.user._id
+        });
+    }
+
+    // Match resumes
+    if (currentStatus === "interrupted" && status === "live") {
+        const latestInterruption =
+            match.interruptions[match.interruptions.length - 1];
+
+        if (latestInterruption && !latestInterruption.resumedAt) {
+            latestInterruption.resumedAt = new Date();
+        }
+    }
+
+    // Match finishes
+    if (status === "completed" || status === "abandoned") {
+        match.actualEndTime = new Date();
+    }
+
+    match.status = status;
+
+    await match.save();
+
+    return res.status(200).json({
+        success: true,
+        message: `Match status updated to ${status}`,
+        data: match
+    });
+});
+
