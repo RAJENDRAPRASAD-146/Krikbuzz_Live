@@ -84,13 +84,6 @@ userSchema.methods.generateRefreshToken = function () {
     );
 };
 
-// Hash refresh token before database storage
-userSchema.methods.hashRefreshToken = function (refreshToken) {
-    return crypto
-        .createHash("sha256")
-        .update(refreshToken)
-        .digest("hex");
-};
 
 // Remove sensitive fields from JSON
 userSchema.set("toJSON", {
