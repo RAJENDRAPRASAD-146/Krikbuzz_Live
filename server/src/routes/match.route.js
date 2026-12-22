@@ -20,6 +20,6 @@ router.route("/").get(verifyJWT, getAllMatches);
 router.route("/:id").get(verifyJWT, getMatchById);
 
 // admin changes the match due to any inturruption
-router.route("/:id/status").patch(verifyJWT, authorizeRoles("admin"), updateMatchStatusValidator(), validate, updateMatchStatus)
+router.route("/:id/status").patch(verifyJWT, authorizeRoles("admin"), updateMatchStatusValidator(), validate, updateMatchStatus)    
 
 export default router;
