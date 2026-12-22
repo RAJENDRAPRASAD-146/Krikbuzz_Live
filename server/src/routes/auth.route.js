@@ -3,7 +3,8 @@ import { Router } from "express";
 
 import { userLoginValidator, userRegisterValidator } from "../validators/user.validator.js";
 import { validate } from "../middlewares/validator.middleware.js";
-import { login, refreshAccessToken, signup } from "../controllers/auth.controller.js";
+import { login, logoutUser, refreshAccessToken, signup } from "../controllers/auth.controller.js";
+import { verifyJWT } from "../middlewares/auth.middleware.js";
 
 const router = Router();
 
@@ -27,8 +28,10 @@ router
     .route("/refresh-token")
     .post(refreshAccessToken);
 
+router
+    .route("/logout")
+    .post(verifyJWT, logoutUser);
 
-import { verifyJWT } from "../middlewares/auth.middleware.js";
 
 router.get("/me", verifyJWT, async (req, res) => {
     return res.status(200).json({

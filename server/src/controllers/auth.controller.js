@@ -183,7 +183,44 @@ const refreshAccessToken = asyncHandler(async (req, res) => {
     });
 });
 
+export const logoutUser = asyncHandler(async (req, res) => {
 
+    // 1. Get authenticated user ID from verifyJWT middleware
+    const userId = req.user?._id;
+
+    if (!userId) {
+        throw new ApiError(401, "Unauthorized request");
+    }
+
+    // 2. Remove refresh token from database
+    await User.findByIdAndUpdate(
+        userId,
+        {
+            $unset: {
+                refreshToken: 1
+            }
+        },
+        {
+            new: true
+        }
+    );
+
+    // 3. Clear authentication cookies
+    const cookieOptions = {
+        httpOnly: true,
+        secure: true
+    };
+
+    // 4. Send logout response
+    return res
+        .status(200)
+        .clearCookie("accessToken", cookieOptions)
+        .clearCookie("refreshToken", cookieOptions)
+        .json({
+            success: true,
+            message: "User logged out successfully"
+        });
+});
 
 export {signup,
     login,
