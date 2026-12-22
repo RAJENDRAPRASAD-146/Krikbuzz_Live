@@ -99,3 +99,32 @@ export const getWebSocketServer = () => {
 export const getMatchSubscribers = (matchId) => {
     return matchSubscriptions.get(matchId) ?? new Set();
 };
+
+
+export const broadcastBallToMatch = (matchId, ball) => {
+    const subscribers = matchSubscriptions.get(matchId);
+
+    if (!subscribers || subscribers.size === 0) {
+        return;
+    }
+
+    const ballEvent = {
+        type: "ball",
+        seq: ball.seq,
+        innings: ball.innings,
+        over: ball.over,
+        ball: ball.ballInOver,
+        runs: ball.runs.batter,
+        totalRuns: ball.runs.total,
+        wicket: ball.isWicket
+    };
+
+    const message = JSON.stringify(ballEvent);
+
+    for (const socket of subscribers) {
+        if (socket.readyState === WebSocket.OPEN) {
+            socket.send(message);
+        }
+    }
+};
+

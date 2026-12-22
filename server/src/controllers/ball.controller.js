@@ -6,6 +6,7 @@ import { Match } from "../models/match.model.js";
 import { ApiError } from "../utils/ApiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { calculateMatchScoreboard } from "../services/scoreboard.service.js";
+import { broadcastBallToMatch } from "../services/websocket.service.js";
 
 
 export const createBall = asyncHandler(async (req, res) => {
@@ -140,6 +141,9 @@ export const createBall = asyncHandler(async (req, res) => {
         wicket: isWicket ? wicket : undefined
     });
 
+    // Publish the persisted ball to connected fans
+    broadcastBallToMatch(id, ball);
+    
     // 10. Return response
     return res.status(201).json({
         success: true,
