@@ -5,6 +5,7 @@ import { Ball } from "../models/ball.model.js";
 import { Match } from "../models/match.model.js";
 import { ApiError } from "../utils/ApiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
+import { calculateMatchScoreboard } from "../services/scoreboard.service.js";
 
 export const createBall = asyncHandler(async (req, res) => {
     const { id } = req.params;
@@ -117,5 +118,38 @@ export const getMatchBalls = asyncHandler(async (req, res) => {
         success: true,
         count: balls.length,
         data: balls
+    });
+});
+
+
+
+export const getMatchScoreboard = asyncHandler(async (req, res) => {
+    const { id } = req.params;
+
+    // 1. Find match
+    const match = await Match.findOne({ matchId: id });
+
+    if (!match) {
+        throw new ApiError(404, "Match not found");
+    }
+
+    // 2. Retrieve all deliveries for this match
+    const balls = await Ball.find({ matchId: id })
+        .sort({ seq: 1 })
+        .lean();
+
+    // 3. Calculate scoreboard
+    const scoreboard = calculateMatchScoreboard(balls);
+
+    return res.status(200).json({
+        success: true,
+        match: {
+            matchId: match.matchId,
+            teamA: match.teamA,
+            teamB: match.teamB,
+            status: match.status,
+            format: match.format
+        },
+        data: scoreboard
     });
 });
