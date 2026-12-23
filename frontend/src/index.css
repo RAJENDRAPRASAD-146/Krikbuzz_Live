@@ -1,0 +1,38 @@
+@import "tailwindcss";
+
+/* Krikbuzz Live theme */
+@theme {
+  --color-brand-navy: #070f1f;
+  --color-brand-card: #101c32;
+  --color-brand-blue: #2563eb;
+  --color-brand-gold: #facc15;
+  --color-brand-green: #16a34a;
+}
+
+/* Global styles */
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background-color: #070f1f;
+  color: #f8fafc;
+  font-family: Inter, system-ui, sans-serif;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
