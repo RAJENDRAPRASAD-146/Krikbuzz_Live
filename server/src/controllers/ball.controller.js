@@ -6,6 +6,7 @@ import { ApiError } from "../utils/ApiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { calculateMatchScoreboard } from "../services/scoreboard.service.js";
 import { broadcastBallToMatch } from "../services/websocket.service.js";
+import { evaluateOverPredictions } from "../services/prediction.service.js";
 
 export const createBall = asyncHandler(async (req, res) => {
   const { id } = req.params;

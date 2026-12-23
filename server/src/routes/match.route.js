@@ -21,8 +21,8 @@ import {
   getMatchBalls,
   getMatchScoreboard,
 } from "../controllers/ball.controller.js";
-import { createPredictionValidator } from "../validators/prediction.validator.js";
-import { createPrediction } from "../controllers/prediction.controller.js";
+import { createPredictionValidator, getLeaderboardValidator } from "../validators/prediction.validator.js";
+import { createPrediction, getMatchLeaderboard } from "../controllers/prediction.controller.js";
 
 const router = Router();
 
@@ -78,5 +78,7 @@ router
 router
   .route("/:id/predictions")
   .post(verifyJWT, createPredictionValidator(), validate, createPrediction);
+
+router.route("/:id/leaderboard").get(verifyJWT, getLeaderboardValidator(), validate, getMatchLeaderboard);
 
 export default router;

@@ -5,6 +5,7 @@ import { Prediction } from "../models/prediction.model.js";
 import { ApiError } from "../utils/ApiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { Over } from "../models/over.model.js";
+import { User } from "../models/user.model.js";
 
 export const createPrediction = asyncHandler(async (req, res) => {
   const { id } = req.params;
@@ -133,3 +134,86 @@ export const createPrediction = asyncHandler(async (req, res) => {
     data: prediction,
   });
 });
+
+
+export const getMatchLeaderboard = asyncHandler(async (req, res) => {
+    const { id } = req.params;
+
+    const match = await Match.findOne({ matchId: id });
+
+    if (!match) {
+        throw new ApiError(404, "Match not found");
+    }
+
+    const leaderboard = await Prediction.aggregate([
+        {
+            $match: {
+                matchId: id,
+                status: "evaluated"
+            }
+        },
+        {
+            $group: {
+                _id: "$user",
+
+                totalPoints: {
+                    $sum: "$points"
+                },
+
+                exactPredictions: {
+                    $sum: {
+                        $cond: [
+                            { $eq: ["$points", 10] },
+                            1,
+                            0
+                        ]
+                    }
+                },
+
+                evaluatedPredictions: {
+                    $sum: 1
+                }
+            }
+        },
+        {
+            $lookup: {
+                from: User.collection.name,
+                localField: "_id",
+                foreignField: "_id",
+                as: "user"
+            }
+        },
+        {
+            $unwind: "$user"
+        },
+        {
+            $project: {
+                _id: 0,
+                userId: "$_id",
+                name: "$user.name",
+                totalPoints: 1,
+                exactPredictions: 1,
+                evaluatedPredictions: 1
+            }
+        },
+        {
+            $sort: {
+                totalPoints: -1,
+                exactPredictions: -1,
+                name: 1
+            }
+        }
+    ]);
+
+    const rankedLeaderboard = leaderboard.map((entry, index) => ({
+        rank: index + 1,
+        ...entry
+    }));
+
+    return res.status(200).json({
+        success: true,
+        message: "Leaderboard fetched successfully",
+        data: rankedLeaderboard
+    });
+});
+

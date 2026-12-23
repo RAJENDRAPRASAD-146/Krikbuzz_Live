@@ -36,3 +36,15 @@ export const createPredictionValidator = () => {
       .withMessage("Bucket must be 0-5, 6-10, or 11+"),
   ];
 };
+
+export const getLeaderboardValidator = () => {
+    return [
+    param("id")
+        .isString()
+        .withMessage("Match ID must be a string")
+        .bail()
+        .trim()
+        .notEmpty()
+        .withMessage("Match ID is required")
+    ]
+}
