@@ -23,6 +23,8 @@ import {
 } from "../controllers/ball.controller.js";
 import { createPredictionValidator, getLeaderboardValidator } from "../validators/prediction.validator.js";
 import { createPrediction, getMatchLeaderboard } from "../controllers/prediction.controller.js";
+import { sendChatMessageValidator } from "../validators/chat.validator.js";
+import { sendChatMessage } from "../controllers/chat.controller.js";
 
 const router = Router();
 
@@ -80,5 +82,8 @@ router
   .post(verifyJWT, createPredictionValidator(), validate, createPrediction);
 
 router.route("/:id/leaderboard").get(verifyJWT, getLeaderboardValidator(), validate, getMatchLeaderboard);
+
+// Both fans and admins can send messages.
+router.route("/:id/chat", verifyJWT, sendChatMessageValidator(), validate, sendChatMessage);
 
 export default router;
