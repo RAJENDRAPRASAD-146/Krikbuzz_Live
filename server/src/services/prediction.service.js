@@ -1,6 +1,8 @@
 
 import { Ball } from "../models/ball.model.js";
 import { Prediction } from "../models/prediction.model.js";
+import { calculateMatchLeaderboard } from "./leaderboard.service.js";
+import { broadcastLeaderboardToMatch } from "./websocket.service.js";
 
 const getRunBucket = (runs) => {
     if (runs <= 5) return "0-5";
@@ -83,6 +85,12 @@ export const evaluateOverPredictions = async (
 
     if (operations.length > 0) {
         await Prediction.bulkWrite(operations);
+    }
+
+    if (operations.length > 0) {
+        const leaderboard = await calculateMatchLeaderboard(matchId);
+
+        broadcastLeaderboardToMatch(matchId, leaderboard);
     }
 
     return {

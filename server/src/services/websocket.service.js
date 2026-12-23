@@ -230,3 +230,26 @@ export const broadcastBallToMatch = (matchId, ball) => {
     processReplay(socket);
   }
 };
+
+export const broadcastLeaderboardToMatch = (
+    matchId,
+    leaderboard
+) => {
+    const subscribers = matchSubscriptions.get(matchId);
+
+    if (!subscribers || subscribers.size === 0) {
+        return;
+    }
+
+    const event = {
+        type: "leaderboard",
+        matchId,
+        data: leaderboard
+    };
+
+    for (const socket of subscribers) {
+        if (socket.readyState === WebSocket.OPEN) {
+            socket.send(JSON.stringify(event));
+        }
+    }
+};
