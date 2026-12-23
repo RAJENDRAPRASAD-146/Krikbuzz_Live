@@ -2,7 +2,7 @@
 import { body, param, query } from "express-validator";
 
 export const sendChatMessageValidator = () => {
-    [
+    return [
     param("id")
         .isString()
         .withMessage("Match ID must be a string")
@@ -27,7 +27,7 @@ export const sendChatMessageValidator = () => {
 
 
 export const getChatHistoryValidator = () => {
-    [
+    return [
     param("id")
         .isString()
         .withMessage("Match ID must be a string")

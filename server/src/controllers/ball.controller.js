@@ -5,8 +5,9 @@ import { Match } from "../models/match.model.js";
 import { ApiError } from "../utils/ApiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { calculateMatchScoreboard } from "../services/scoreboard.service.js";
-import { broadcastBallToMatch } from "../services/websocket.service.js";
+import { broadcastBallToMatch, broadcastCommentaryToMatch } from "../services/websocket.service.js";
 import { evaluateOverPredictions } from "../services/prediction.service.js";
+import { generateBallCommentary } from "../services/commentry.service.js";
 
 export const createBall = asyncHandler(async (req, res) => {
   const { id } = req.params;
@@ -145,8 +146,19 @@ export const createBall = asyncHandler(async (req, res) => {
         );
     }
 
-  // Publish the persisted ball to connected fans
-  broadcastBallToMatch(id, ball);
+    // Publish the persisted ball to connected fans
+    broadcastBallToMatch(id, ball);
+
+    // Generate AI commentary without blocking the live feed.
+    setImmediate(async () => {
+      const commentary = await generateBallCommentary(ball);
+
+      if (!commentary) {
+          return;
+      }
+
+      broadcastCommentaryToMatch(id, ball, commentary);
+    });
 
   // Evaluate predictions when the sixth legal delivery
 // of the current over is recorded.

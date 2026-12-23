@@ -279,3 +279,32 @@ export const broadcastChatToMatch = (matchId, chatMessage) => {
         }
     }
 };
+
+
+export const broadcastCommentaryToMatch = (matchId, ball, commentary) => {
+    const subscribers = matchSubscriptions.get(matchId);
+
+    if (!subscribers || subscribers.size === 0) {
+        return;
+    }
+
+    const event = {
+        type: "commentary",
+        matchId,
+        seq: ball.seq,
+        innings: ball.innings,
+        over: ball.over,
+        ball: ball.ballInOver,
+        commentary,
+        createdAt: new Date()
+    };
+
+    const message = JSON.stringify(event);
+
+    for (const socket of subscribers) {
+        if (socket.readyState === WebSocket.OPEN) {
+            socket.send(message);
+        }
+    }
+};
+

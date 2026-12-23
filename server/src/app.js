@@ -1,5 +1,8 @@
+import "./config/env.js";
 import express from "express";
 import cors from "cors";
+
+import { env } from "./config/env.js";
 
 const app = express();
 
@@ -10,7 +13,7 @@ app.use(express.static("public"));
 
 app.use(
   cors({
-    origin: process.env.CORS_ORIGIN?.split(",") || "http://localhost:5273",
+    origin: env.corsOrigin,
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "options"],
     allowedHeaders: ["Authorization", "Content-Type"],

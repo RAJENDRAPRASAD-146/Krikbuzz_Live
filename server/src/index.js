@@ -1,16 +1,12 @@
 import http from "http";
-import dotenv from "dotenv";
 
 import app from "./app.js";
+import { env } from "./config/env.js";
 import connectDB from "./db/index.js";
 import { seedDemoMatch } from "./seeds/demoMatch.js";
 import { initializeWebSocketServer } from "./services/websocket.service.js";
 
-dotenv.config({
-  path: "./.env",
-});
-
-const PORT = process.env.PORT || 3000;
+const PORT = env.port;
 
 console.log("PORT:", PORT);
 

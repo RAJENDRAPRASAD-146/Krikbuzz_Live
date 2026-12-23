@@ -26,6 +26,8 @@ import { createPrediction, getMatchLeaderboard } from "../controllers/prediction
 import { getChatHistoryValidator, sendChatMessageValidator } from "../validators/chat.validator.js";
 import { getChatHistory, sendChatMessage } from "../controllers/chat.controller.js";
 import { chatRateLimit } from "../middlewares/chatRateLimit.middleware.js";
+import { askMatchValidator } from "../validators/askMatch.validator.js";
+import { askMatch } from "../controllers/askMatch.controller.js";
 
 const router = Router();
 
@@ -89,5 +91,8 @@ router.route("/:id/chat").post(verifyJWT, sendChatMessageValidator(), validate, 
 
 // chat history for fans and admins
 router.route("/:id/chat").get(verifyJWT, getChatHistoryValidator(), validate, getChatHistory);
+
+// ask about the match
+router.route("/:id/ask").post(verifyJWT, askMatchValidator(), validate, askMatch);
 
 export default router;
