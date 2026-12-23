@@ -1,23 +1,16 @@
 import { validationResult } from "express-validator";
 import { ApiError } from "../utils/ApiError.js";
 
-
-
 export const validate = (req, res, next) => {
+  const errors = validationResult(req);
 
-    const errors = validationResult(req);
+  if (errors.isEmpty()) {
+    return next();
+  }
 
-    if (errors.isEmpty()) {
-        return next();
-    }
+  const extractErrors = errors.array().map((err) => ({
+    [err.path]: err.msg,
+  }));
 
-    const extractErrors = errors.array().map((err) => ({
-        [err.path]: err.msg
-    }));
-
-    throw new ApiError(
-        422,
-        "Received data is not valid",
-        extractErrors
-    );
+  throw new ApiError(422, "Received data is not valid", extractErrors);
 };

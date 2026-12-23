@@ -1,4 +1,3 @@
-
 import mongoose from "mongoose";
 
 import { Ball } from "../models/ball.model.js";
@@ -8,203 +7,213 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 import { calculateMatchScoreboard } from "../services/scoreboard.service.js";
 import { broadcastBallToMatch } from "../services/websocket.service.js";
 
-
 export const createBall = asyncHandler(async (req, res) => {
-    const { id } = req.params;
+  const { id } = req.params;
 
-    const {
-        innings,
-        over,
-        ballInOver,
-        batter,
-        bowler,
-        runs,
-        extras,
-        isLegalDelivery,
-        isWicket,
-        wicket
-    } = req.body;
+  const {
+    innings,
+    over,
+    ballInOver,
+    batter,
+    bowler,
+    runs,
+    extras,
+    isLegalDelivery,
+    isWicket,
+    wicket,
+  } = req.body;
 
-    // 1. Find match
-    const match = await Match.findOne({ matchId: id });
+  // 1. Find match
+  const match = await Match.findOne({ matchId: id });
 
-    if (!match) {
-        throw new ApiError(404, "Match not found");
-    }
+  if (!match) {
+    throw new ApiError(404, "Match not found");
+  }
 
-    // 2. Only live matches can receive deliveries
-    if (match.status !== "live") {
-        throw new ApiError(
-            400,
-            "Cannot add a ball unless the match is live"
-        );
-    }
+  // 2. Only live matches can receive deliveries
+  if (match.status !== "live") {
+    throw new ApiError(400, "Cannot add a ball unless the match is live");
+  }
 
-    // 3. Validate innings
-    if (![1, 2].includes(innings)) {
-        throw new ApiError(400, "Invalid innings");
-    }
+  // 3. Validate innings
+  if (![1, 2].includes(innings)) {
+    throw new ApiError(400, "Invalid innings");
+  }
 
-    // 4. Validate total runs
-    if (runs.total !== runs.batter + runs.extras) {
-        throw new ApiError(
-            400,
-            "Total runs must equal batter runs plus extras"
-        );
-    }
+  // 4. Validate total runs
+  if (runs.total !== runs.batter + runs.extras) {
+    throw new ApiError(400, "Total runs must equal batter runs plus extras");
+  }
 
-    // 5. Validate extras consistency
-    const extrasType = extras?.type ?? null;
-    const extrasRuns = extras?.runs ?? 0;
+  // 5. Validate extras consistency
+  const extrasType = extras?.type ?? null;
+  const extrasRuns = extras?.runs ?? 0;
 
-    if (runs.extras !== extrasRuns) {
-        throw new ApiError(
-            400,
-            "Runs extras must equal extras.runs"
-        );
-    }
+  if (runs.extras !== extrasRuns) {
+    throw new ApiError(400, "Runs extras must equal extras.runs");
+  }
 
-    // 6. Validate delivery legality
-    const illegalDeliveryTypes = ["wide", "no-ball"];
+  // 6. Validate delivery legality
+  const illegalDeliveryTypes = ["wide", "no-ball"];
 
-    const expectedLegalDelivery =
-        !illegalDeliveryTypes.includes(extrasType);
+  const expectedLegalDelivery = !illegalDeliveryTypes.includes(extrasType);
 
-    if (isLegalDelivery !== expectedLegalDelivery) {
-        throw new ApiError(
-            400,
-            "Wide and no-ball deliveries cannot be legal deliveries"
-        );
-    }
-
-    // 7. Validate wicket information
-    if (isWicket) {
-        if (!wicket?.playerOut || !wicket?.kind) {
-            throw new ApiError(
-                400,
-                "Wicket requires playerOut and wicket kind"
-            );
-        }
-    } else if (wicket?.playerOut || wicket?.kind) {
-        throw new ApiError(
-            400,
-            "Wicket information cannot be provided without a wicket"
-        );
-    }
-
-    // 8. Atomically allocate the next sequence number
-    const matchForSequence = await Match.findOneAndUpdate(
-        {
-            matchId: id,
-            status: "live"
-        },
-        {
-            $inc: {
-                lastBallSeq: 1
-            }
-        },
-        {
-            new: true,
-            runValidators: true
-        }
+  if (isLegalDelivery !== expectedLegalDelivery) {
+    throw new ApiError(
+      400,
+      "Wide and no-ball deliveries cannot be legal deliveries",
     );
+  }
 
-    if (!matchForSequence) {
-        const matchExists = await Match.exists({ matchId: id });
+  // 7. Validate wicket information
+  if (isWicket) {
+    if (!wicket?.playerOut || !wicket?.kind) {
+      throw new ApiError(400, "Wicket requires playerOut and wicket kind");
+    }
+  } else if (wicket?.playerOut || wicket?.kind) {
+    throw new ApiError(
+      400,
+      "Wicket information cannot be provided without a wicket",
+    );
+  }
 
-        if (!matchExists) {
-            throw new ApiError(404, "Match not found");
-        }
+  // 8. Atomically allocate the next sequence number
+  const matchForSequence = await Match.findOneAndUpdate(
+    {
+      matchId: id,
+      status: "live",
+    },
+    {
+      $inc: {
+        lastBallSeq: 1,
+      },
+    },
+    {
+      new: true,
+      runValidators: true,
+    },
+  );
 
-        throw new ApiError(
-            400,
-            "Cannot add a ball unless the match is live"
+  if (!matchForSequence) {
+    const matchExists = await Match.exists({ matchId: id });
+
+    if (!matchExists) {
+      throw new ApiError(404, "Match not found");
+    }
+
+    throw new ApiError(400, "Cannot add a ball unless the match is live");
+  }
+
+  const nextSeq = matchForSequence.lastBallSeq;
+
+  // 9. Persist delivery
+  const ball = await Ball.create({
+    match: matchForSequence._id,
+    matchId: id,
+    seq: nextSeq,
+    innings,
+    over,
+    ballInOver,
+    batter,
+    bowler,
+    runs,
+    extras,
+    isLegalDelivery,
+    isWicket: isWicket ?? false,
+    wicket: isWicket ? wicket : undefined,
+  });
+
+  // Lock predictions when the first delivery of an over is recorded
+    if (ball.ballInOver === 1) {
+        await Over.findOneAndUpdate(
+            {
+                matchId: id,
+                innings: ball.innings,
+                over: ball.over
+            },
+            {
+                $set: {
+                    isLocked: true,
+                    startedAt: ball.timestamp
+                }
+            },
+            {
+                upsert: true,
+                new: true
+            }
         );
     }
 
-    const nextSeq = matchForSequence.lastBallSeq;
+  // Publish the persisted ball to connected fans
+  broadcastBallToMatch(id, ball);
 
-    // 9. Persist delivery
-    const ball = await Ball.create({
-        match: matchForSequence._id,
-        matchId: id,
-        seq: nextSeq,
+  // Evaluate predictions when the sixth legal delivery
+// of the current over is recorded.
+if (isLegalDelivery && ballInOver === 6) {
+    await evaluateOverPredictions(
+        id,
         innings,
-        over,
-        ballInOver,
-        batter,
-        bowler,
-        runs,
-        extras,
-        isLegalDelivery,
-        isWicket: isWicket ?? false,
-        wicket: isWicket ? wicket : undefined
-    });
+        over
+    );
+}
 
-    // Publish the persisted ball to connected fans
-    broadcastBallToMatch(id, ball);
-    
-    // 10. Return response
-    return res.status(201).json({
-        success: true,
-        message: "Ball recorded successfully",
-        data: ball
-    });
+  // 10. Return response
+  return res.status(201).json({
+    success: true,
+    message: "Ball recorded successfully",
+    data: ball,
+  });
 });
 
-
 export const getMatchBalls = asyncHandler(async (req, res) => {
-    const { id } = req.params;
-    const since = Number(req.query.since || 0);
+  const { id } = req.params;
+  const since = Number(req.query.since || 0);
 
-    const match = await Match.findOne({ matchId: id });
+  const match = await Match.findOne({ matchId: id });
 
-    if (!match) {
-        throw new ApiError(404, "Match not found");
-    }
+  if (!match) {
+    throw new ApiError(404, "Match not found");
+  }
 
-    const balls = await Ball.find({
-        matchId: id,
-        seq: { $gt: since }
-    })
-        .sort({ seq: 1 })
-        .lean();
+  const balls = await Ball.find({
+    matchId: id,
+    seq: { $gt: since },
+  })
+    .sort({ seq: 1 })
+    .lean();
 
-    return res.status(200).json({
-        success: true,
-        count: balls.length,
-        data: balls
-    });
+  return res.status(200).json({
+    success: true,
+    count: balls.length,
+    data: balls,
+  });
 });
 
 export const getMatchScoreboard = asyncHandler(async (req, res) => {
-    const { id } = req.params;
+  const { id } = req.params;
 
-    // 1. Find match
-    const match = await Match.findOne({ matchId: id });
+  // 1. Find match
+  const match = await Match.findOne({ matchId: id });
 
-    if (!match) {
-        throw new ApiError(404, "Match not found");
-    }
+  if (!match) {
+    throw new ApiError(404, "Match not found");
+  }
 
-    // 2. Retrieve all deliveries for this match
-    const balls = await Ball.find({ matchId: id })
-        .sort({ seq: 1 })
-        .lean();
+  // 2. Retrieve all deliveries for this match
+  const balls = await Ball.find({ matchId: id }).sort({ seq: 1 }).lean();
 
-    // 3. Calculate scoreboard
-    const scoreboard = calculateMatchScoreboard(balls);
+  // 3. Calculate scoreboard
+  const scoreboard = calculateMatchScoreboard(balls);
 
-    return res.status(200).json({
-        success: true,
-        match: {
-            matchId: match.matchId,
-            teamA: match.teamA,
-            teamB: match.teamB,
-            status: match.status,
-            format: match.format
-        },
-        data: scoreboard
-    });
+  return res.status(200).json({
+    success: true,
+    match: {
+      matchId: match.matchId,
+      teamA: match.teamA,
+      teamB: match.teamB,
+      status: match.status,
+      format: match.format,
+    },
+    data: scoreboard,
+  });
 });
-

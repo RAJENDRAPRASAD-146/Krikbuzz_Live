@@ -1,4 +1,3 @@
-
 import { WebSocketServer, WebSocket } from "ws";
 import { Ball } from "../models/ball.model.js";
 
@@ -8,236 +7,226 @@ const matchSubscriptions = new Map();
 
 // Convert database ball into the WebSocket event format
 const createBallEvent = (ball) => ({
-    type: "ball",
-    seq: ball.seq,
-    innings: ball.innings,
-    over: ball.over,
-    ball: ball.ballInOver,
-    runs: ball.runs.batter,
-    totalRuns: ball.runs.total,
-    wicket: ball.isWicket
+  type: "ball",
+  seq: ball.seq,
+  innings: ball.innings,
+  over: ball.over,
+  ball: ball.ballInOver,
+  runs: ball.runs.batter,
+  totalRuns: ball.runs.total,
+  wicket: ball.isWicket,
 });
 
 // Send one event to a connected client
 const sendBallEvent = (socket, event) => {
-    if (socket.readyState !== WebSocket.OPEN) {
-        return false;
-    }
+  if (socket.readyState !== WebSocket.OPEN) {
+    return false;
+  }
 
-    socket.send(JSON.stringify(event));
+  socket.send(JSON.stringify(event));
 
-    socket.syncState.lastSentSeq = event.seq;
+  socket.syncState.lastSentSeq = event.seq;
 
-    return true;
+  return true;
 };
 
 // Replay stored balls and drain buffered live events
 const processReplay = async (socket) => {
-    const state = socket.syncState;
+  const state = socket.syncState;
 
-    if (
-        !state ||
-        state.processing ||
-        socket.readyState !== WebSocket.OPEN
-    ) {
-        return;
+  if (!state || state.processing || socket.readyState !== WebSocket.OPEN) {
+    return;
+  }
+
+  state.processing = true;
+
+  try {
+    // Fetch persisted balls that this client has not received
+    const storedBalls = await Ball.find({
+      matchId: socket.matchId,
+      seq: {
+        $gt: state.lastSentSeq,
+      },
+    })
+      .sort({ seq: 1 })
+      .lean();
+
+    // Merge database events into the live-event buffer
+    for (const ball of storedBalls) {
+      const event = createBallEvent(ball);
+
+      if (event.seq > state.lastSentSeq) {
+        state.buffer.set(event.seq, event);
+      }
     }
 
-    state.processing = true;
+    // Send only consecutive events
+    while (socket.readyState === WebSocket.OPEN) {
+      const expectedSeq = state.lastSentSeq + 1;
 
-    try {
-        // Fetch persisted balls that this client has not received
-        const storedBalls = await Ball.find({
-            matchId: socket.matchId,
-            seq: {
-                $gt: state.lastSentSeq
-            }
-        })
-            .sort({ seq: 1 })
-            .lean();
+      const nextEvent = state.buffer.get(expectedSeq);
 
-        // Merge database events into the live-event buffer
-        for (const ball of storedBalls) {
-            const event = createBallEvent(ball);
+      // Stop if the next expected sequence is missing
+      if (!nextEvent) {
+        break;
+      }
 
-            if (event.seq > state.lastSentSeq) {
-                state.buffer.set(event.seq, event);
-            }
-        }
+      const sent = sendBallEvent(socket, nextEvent);
 
-        // Send only consecutive events
-        while (socket.readyState === WebSocket.OPEN) {
-            const expectedSeq = state.lastSentSeq + 1;
+      if (!sent) {
+        break;
+      }
 
-            const nextEvent = state.buffer.get(expectedSeq);
-
-            // Stop if the next expected sequence is missing
-            if (!nextEvent) {
-                break;
-            }
-
-            const sent = sendBallEvent(socket, nextEvent);
-
-            if (!sent) {
-                break;
-            }
-
-            state.buffer.delete(expectedSeq);
-        }
-
-        // Switch to normal live delivery only when caught up
-        if (state.buffer.size === 0) {
-            state.syncing = false;
-        } else {
-            state.syncing = true;
-        }
-
-    } catch (error) {
-        console.error("WebSocket replay failed:", error);
-
-        if (socket.readyState === WebSocket.OPEN) {
-            socket.close(1011, "Replay failed");
-        }
-
-    } finally {
-        state.processing = false;
+      state.buffer.delete(expectedSeq);
     }
+
+    // Switch to normal live delivery only when caught up
+    if (state.buffer.size === 0) {
+      state.syncing = false;
+    } else {
+      state.syncing = true;
+    }
+  } catch (error) {
+    console.error("WebSocket replay failed:", error);
+
+    if (socket.readyState === WebSocket.OPEN) {
+      socket.close(1011, "Replay failed");
+    }
+  } finally {
+    state.processing = false;
+  }
 };
 
 export const initializeWebSocketServer = (httpServer) => {
-    wss = new WebSocketServer({
-        server: httpServer,
-        path: "/ws"
+  wss = new WebSocketServer({
+    server: httpServer,
+    path: "/ws",
+  });
+
+  wss.on("connection", (socket, request) => {
+    const url = new URL(request.url, `http://${request.headers.host}`);
+
+    const matchId = url.searchParams.get("matchId");
+    const since = url.searchParams.get("since") ?? "0";
+
+    if (!matchId || !matchId.trim()) {
+      socket.close(1008, "Match ID is required");
+      return;
+    }
+
+    if (!/^\d+$/.test(since)) {
+      socket.close(1008, "Invalid sequence number");
+      return;
+    }
+
+    const lastReceivedSeq = Number(since);
+
+    if (!Number.isSafeInteger(lastReceivedSeq)) {
+      socket.close(1008, "Invalid sequence number");
+      return;
+    }
+
+    socket.matchId = matchId;
+
+    // Initialize synchronization state
+    socket.syncState = {
+      lastSentSeq: lastReceivedSeq,
+      buffer: new Map(),
+      syncing: true,
+      processing: false,
+    };
+
+    // Subscribe BEFORE starting replay
+    if (!matchSubscriptions.has(matchId)) {
+      matchSubscriptions.set(matchId, new Set());
+    }
+
+    matchSubscriptions.get(matchId).add(socket);
+
+    socket.send(
+      JSON.stringify({
+        type: "connected",
+        matchId,
+        since: lastReceivedSeq,
+      }),
+    );
+
+    // Start replay after subscription is established
+    processReplay(socket);
+
+    socket.on("close", () => {
+      const subscribers = matchSubscriptions.get(matchId);
+
+      if (subscribers) {
+        subscribers.delete(socket);
+
+        if (subscribers.size === 0) {
+          matchSubscriptions.delete(matchId);
+        }
+      }
+
+      console.log(`Client disconnected from ${matchId}`);
     });
 
-    wss.on("connection", (socket, request) => {
-        const url = new URL(
-            request.url,
-            `http://${request.headers.host}`
-        );
-
-        const matchId = url.searchParams.get("matchId");
-        const since = url.searchParams.get("since") ?? "0";
-
-        if (!matchId || !matchId.trim()) {
-            socket.close(1008, "Match ID is required");
-            return;
-        }
-
-        if (!/^\d+$/.test(since)) {
-            socket.close(1008, "Invalid sequence number");
-            return;
-        }
-
-        const lastReceivedSeq = Number(since);
-
-        if (!Number.isSafeInteger(lastReceivedSeq)) {
-            socket.close(1008, "Invalid sequence number");
-            return;
-        }
-
-        socket.matchId = matchId;
-
-        // Initialize synchronization state
-        socket.syncState = {
-            lastSentSeq: lastReceivedSeq,
-            buffer: new Map(),
-            syncing: true,
-            processing: false
-        };
-
-        // Subscribe BEFORE starting replay
-        if (!matchSubscriptions.has(matchId)) {
-            matchSubscriptions.set(matchId, new Set());
-        }
-
-        matchSubscriptions.get(matchId).add(socket);
-
-        socket.send(JSON.stringify({
-            type: "connected",
-            matchId,
-            since: lastReceivedSeq
-        }));
-
-        // Start replay after subscription is established
-        processReplay(socket);
-
-        socket.on("close", () => {
-            const subscribers = matchSubscriptions.get(matchId);
-
-            if (subscribers) {
-                subscribers.delete(socket);
-
-                if (subscribers.size === 0) {
-                    matchSubscriptions.delete(matchId);
-                }
-            }
-
-            console.log(`Client disconnected from ${matchId}`);
-        });
-
-        socket.on("error", (error) => {
-            console.error("WebSocket error:", error.message);
-        });
+    socket.on("error", (error) => {
+      console.error("WebSocket error:", error.message);
     });
+  });
 
-    console.log("WebSocket server initialized on /ws");
+  console.log("WebSocket server initialized on /ws");
 
-    return wss;
+  return wss;
 };
 
 export const getWebSocketServer = () => {
-    if (!wss) {
-        throw new Error("WebSocket server has not been initialized");
-    }
+  if (!wss) {
+    throw new Error("WebSocket server has not been initialized");
+  }
 
-    return wss;
+  return wss;
 };
 
 export const getMatchSubscribers = (matchId) => {
-    return matchSubscriptions.get(matchId) ?? new Set();
+  return matchSubscriptions.get(matchId) ?? new Set();
 };
 
 // Broadcast a newly persisted ball
 export const broadcastBallToMatch = (matchId, ball) => {
-    const subscribers = matchSubscriptions.get(matchId);
+  const subscribers = matchSubscriptions.get(matchId);
 
-    if (!subscribers || subscribers.size === 0) {
-        return;
+  if (!subscribers || subscribers.size === 0) {
+    return;
+  }
+
+  const event = createBallEvent(ball);
+
+  for (const socket of subscribers) {
+    if (socket.readyState !== WebSocket.OPEN) {
+      continue;
     }
 
-    const event = createBallEvent(ball);
+    const state = socket.syncState;
 
-    for (const socket of subscribers) {
-        if (socket.readyState !== WebSocket.OPEN) {
-            continue;
-        }
-
-        const state = socket.syncState;
-
-        if (!state) {
-            continue;
-        }
-
-        // Ignore duplicates or already delivered events
-        if (event.seq <= state.lastSentSeq) {
-            continue;
-        }
-
-        // Normal live delivery: expected next sequence
-        if (
-            !state.syncing &&
-            event.seq === state.lastSentSeq + 1
-        ) {
-            sendBallEvent(socket, event);
-            continue;
-        }
-
-        // Buffer events during replay or when a sequence gap occurs
-        state.buffer.set(event.seq, event);
-        state.syncing = true;
-
-        // Recover missing events from MongoDB
-        processReplay(socket);
+    if (!state) {
+      continue;
     }
+
+    // Ignore duplicates or already delivered events
+    if (event.seq <= state.lastSentSeq) {
+      continue;
+    }
+
+    // Normal live delivery: expected next sequence
+    if (!state.syncing && event.seq === state.lastSentSeq + 1) {
+      sendBallEvent(socket, event);
+      continue;
+    }
+
+    // Buffer events during replay or when a sequence gap occurs
+    state.buffer.set(event.seq, event);
+    state.syncing = true;
+
+    // Recover missing events from MongoDB
+    processReplay(socket);
+  }
 };

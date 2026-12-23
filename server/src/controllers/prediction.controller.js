@@ -1,89 +1,135 @@
-
 import { Match } from "../models/match.model.js";
 import { Ball } from "../models/ball.model.js";
 import { Prediction } from "../models/prediction.model.js";
 
 import { ApiError } from "../utils/ApiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
+import { Over } from "../models/over.model.js";
 
 export const createPrediction = asyncHandler(async (req, res) => {
-    const { id } = req.params;
-    const { innings, over, bucket } = req.body;
+  const { id } = req.params;
+  const { innings, over, bucket } = req.body;
 
-    const userId = req.user._id;
+  const userId = req.user._id;
 
-    // 1. Find the match
-    const match = await Match.findOne({ matchId: id });
+  // 1. Find the match
+  const match = await Match.findOne({ matchId: id });
 
-    if (!match) {
-        throw new ApiError(404, "Match not found");
-    }
+  if (!match) {
+    throw new ApiError(404, "Match not found");
+  }
 
-    // 2. Predictions are allowed only for live matches
-    if (match.status !== "live") {
-        throw new ApiError(
-            400,
-            "Predictions are allowed only for live matches"
-        );
-    }
+  // 2. Predictions are allowed only for live matches
+  if (match.status !== "live") {
+    throw new ApiError(400, "Predictions are allowed only for live matches");
+  }
 
-    // 3. Check whether the requested over has already started
-    const overStarted = await Ball.exists({
+  // 3. Atomically reserve a prediction before the over is locked
+  let overState;
+
+  try {
+    overState = await Over.findOneAndUpdate(
+      {
         matchId: id,
         innings,
-        over
-    });
+        over,
+        isLocked: false,
+      },
+      {
+        $inc: {
+          predictionCount: 1,
+        },
+      },
+      {
+        new: true,
+      },
+    );
 
-    if (overStarted) {
-        throw new ApiError(
-            400,
-            "Predictions are locked because this over has already started"
-        );
-    }
-
-    // 4. Check whether the user has already predicted
-    const existingPrediction = await Prediction.findOne({
-        matchId: id,
-        user: userId,
-        innings,
-        over
-    });
-
-    if (existingPrediction) {
-        throw new ApiError(
-            409,
-            "You have already submitted a prediction for this over"
-        );
-    }
-
-    // 5. Create prediction
-    let prediction;
-
-    try {
-        prediction = await Prediction.create({
-            match: match._id,
-            matchId: id,
-            user: userId,
-            innings,
-            over,
-            bucket
+    // If no over-state exists, create an unlocked one.
+    if (!overState) {
+      try {
+        overState = await Over.create({
+          matchId: id,
+          innings,
+          over,
+          isLocked: false,
+          predictionCount: 1,
         });
-    } catch (error) {
-        // Protect against simultaneous duplicate requests
-        if (error.code === 11000) {
-            throw new ApiError(
-                409,
-                "You have already submitted a prediction for this over"
-            );
+      } catch (error) {
+        // Another request may have created or locked it.
+        if (error.code !== 11000) {
+          throw error;
         }
 
-        throw error;
+        overState = await Over.findOneAndUpdate(
+          {
+            matchId: id,
+            innings,
+            over,
+            isLocked: false,
+          },
+          {
+            $inc: {
+              predictionCount: 1,
+            },
+          },
+          {
+            new: true,
+          },
+        );
+      }
+    }
+  } catch (error) {
+    throw error;
+  }
+
+  if (!overState) {
+    throw new ApiError(400, "Predictions are locked for this over");
+  }
+
+  // 4. Check whether the user has already predicted
+  const existingPrediction = await Prediction.findOne({
+    matchId: id,
+    user: userId,
+    innings,
+    over,
+  });
+
+  if (existingPrediction) {
+    throw new ApiError(
+      409,
+      "You have already submitted a prediction for this over",
+    );
+  }
+
+  // 5. Create prediction
+  let prediction;
+
+  try {
+    prediction = await Prediction.create({
+      match: match._id,
+      matchId: id,
+      user: userId,
+      innings,
+      over,
+      bucket,
+    });
+  } catch (error) {
+    // Protect against simultaneous duplicate requests
+    if (error.code === 11000) {
+      throw new ApiError(
+        409,
+        "You have already submitted a prediction for this over",
+      );
     }
 
-    // 6. Return response
-    return res.status(201).json({
-        success: true,
-        message: "Prediction submitted successfully",
-        data: prediction
-    });
+    throw error;
+  }
+
+  // 6. Return response
+  return res.status(201).json({
+    success: true,
+    message: "Prediction submitted successfully",
+    data: prediction,
+  });
 });

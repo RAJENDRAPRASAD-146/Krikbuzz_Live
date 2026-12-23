@@ -1,21 +1,41 @@
-
 import { Router } from "express";
 import { verifyJWT } from "../middlewares/auth.middleware.js";
 import { authorizeRoles } from "../middlewares/role.middleware.js";
-import { createMatch, getAllMatches, getMatchById, updateMatchStatus } from "../controllers/match.controller.js";
-import { createMatchValidator, updateMatchStatusValidator } from "../validators/match.validator.js";
+import {
+  createMatch,
+  getAllMatches,
+  getMatchById,
+  updateMatchStatus,
+} from "../controllers/match.controller.js";
+import {
+  createMatchValidator,
+  updateMatchStatusValidator,
+} from "../validators/match.validator.js";
 import { validate } from "../middlewares/validator.middleware.js";
-import { createBallValidator, getMatchBallsValidator } from "../validators/ball.validator.js";
-import { createBall, getMatchBalls, getMatchScoreboard } from "../controllers/ball.controller.js";
+import {
+  createBallValidator,
+  getMatchBallsValidator,
+} from "../validators/ball.validator.js";
+import {
+  createBall,
+  getMatchBalls,
+  getMatchScoreboard,
+} from "../controllers/ball.controller.js";
 import { createPredictionValidator } from "../validators/prediction.validator.js";
 import { createPrediction } from "../controllers/prediction.controller.js";
-
-
 
 const router = Router();
 
 // Admin only: Create a match
-router.route("/").post(verifyJWT, authorizeRoles("admin"), createMatchValidator(), validate, createMatch);
+router
+  .route("/")
+  .post(
+    verifyJWT,
+    authorizeRoles("admin"),
+    createMatchValidator(),
+    validate,
+    createMatch,
+  );
 // Fan and Admin: Get all matches
 router.route("/").get(verifyJWT, getAllMatches);
 
@@ -23,18 +43,40 @@ router.route("/").get(verifyJWT, getAllMatches);
 router.route("/:id").get(verifyJWT, getMatchById);
 
 // admin changes the match due to any inturruption
-router.route("/:id/status").patch(verifyJWT, authorizeRoles("admin"), updateMatchStatusValidator(), validate, updateMatchStatus)   
+router
+  .route("/:id/status")
+  .patch(
+    verifyJWT,
+    authorizeRoles("admin"),
+    updateMatchStatusValidator(),
+    validate,
+    updateMatchStatus,
+  );
 
 // Admin: Record a delivery
-router.route("/:id/balls").post(verifyJWT, authorizeRoles("admin"), createBallValidator(), validate, createBall);
+router
+  .route("/:id/balls")
+  .post(
+    verifyJWT,
+    authorizeRoles("admin"),
+    createBallValidator(),
+    validate,
+    createBall,
+  );
 
 // Fan and Admin: Retrieve deliveries
-router.route("/:id/balls").get(verifyJWT, getMatchBallsValidator(), validate, getMatchBalls)
+router
+  .route("/:id/balls")
+  .get(verifyJWT, getMatchBallsValidator(), validate, getMatchBalls);
 
 // Fan and Admin: Retrieve scoreboard
-router.route("/:id/scoreboard").get(verifyJWT, getMatchBallsValidator(), validate, getMatchScoreboard)
+router
+  .route("/:id/scoreboard")
+  .get(verifyJWT, getMatchBallsValidator(), validate, getMatchScoreboard);
 
 // Fan can predict the score for an over
-router.route("/:id/predictions").post(verifyJWT, createPredictionValidator(), validate, createPrediction)
+router
+  .route("/:id/predictions")
+  .post(verifyJWT, createPredictionValidator(), validate, createPrediction);
 
 export default router;

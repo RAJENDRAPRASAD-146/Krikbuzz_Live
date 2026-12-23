@@ -18,15 +18,14 @@ app.use(
 );
 
 // imports
-import authRouter from "./routes/auth.route.js"
-import healthCheckRouter from "./routes/healthCheck.route.js"
+import authRouter from "./routes/auth.route.js";
+import healthCheckRouter from "./routes/healthCheck.route.js";
 import matchRouter from "./routes/match.route.js";
 import { errorHandler } from "./middlewares/error.middleware.js";
 
 app.use("/api", healthCheckRouter);
 app.use("/api/auth", authRouter);
 app.use("/api/matches", matchRouter);
-
 
 // Error handling middleware - MUST BE LAST
 app.use(errorHandler);
