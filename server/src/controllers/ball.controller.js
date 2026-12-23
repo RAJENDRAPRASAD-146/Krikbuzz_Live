@@ -177,7 +177,6 @@ export const getMatchBalls = asyncHandler(async (req, res) => {
     });
 });
 
-
 export const getMatchScoreboard = asyncHandler(async (req, res) => {
     const { id } = req.params;
 
@@ -208,3 +207,4 @@ export const getMatchScoreboard = asyncHandler(async (req, res) => {
         data: scoreboard
     });
 });
+
