@@ -23,8 +23,8 @@ import {
 } from "../controllers/ball.controller.js";
 import { createPredictionValidator, getLeaderboardValidator } from "../validators/prediction.validator.js";
 import { createPrediction, getMatchLeaderboard } from "../controllers/prediction.controller.js";
-import { sendChatMessageValidator } from "../validators/chat.validator.js";
-import { sendChatMessage } from "../controllers/chat.controller.js";
+import { getChatHistoryValidator, sendChatMessageValidator } from "../validators/chat.validator.js";
+import { getChatHistory, sendChatMessage } from "../controllers/chat.controller.js";
 import { chatRateLimit } from "../middlewares/chatRateLimit.middleware.js";
 
 const router = Router();
@@ -85,6 +85,9 @@ router
 router.route("/:id/leaderboard").get(verifyJWT, getLeaderboardValidator(), validate, getMatchLeaderboard);
 
 // Both fans and admins can send messages.
-router.route("/:id/chat", verifyJWT, sendChatMessageValidator(), validate, chatRateLimit, sendChatMessage);
+router.route("/:id/chat").post(verifyJWT, sendChatMessageValidator(), validate, chatRateLimit, sendChatMessage);
+
+// chat history for fans and admins
+router.route("/:id/chat").get(verifyJWT, getChatHistoryValidator(), validate, getChatHistory);
 
 export default router;

@@ -50,3 +50,80 @@ export const sendChatMessage = asyncHandler(async (req, res) => {
     });
 });
 
+
+export const getChatHistory = asyncHandler(async (req, res) => {
+    const { id } = req.params;
+
+    const limit = Number(req.query.limit) || 20;
+    const { before } = req.query;
+
+    const match = await Match.findOne({
+        matchId: id
+    });
+
+    if (!match) {
+        throw new ApiError(404, "Match not found");
+    }
+
+    const filter = {
+        matchId: id
+    };
+
+    // Fetch messages older than the cursor message.
+    if (before) {
+    const cursorMessage = await Chat.findOne({
+        _id: before,
+        matchId: id
+    }).select("_id createdAt");
+
+    if (!cursorMessage) {
+        throw new ApiError(400, "Invalid chat cursor");
+    }
+
+    filter.$or = [
+        {
+            createdAt: {
+                $lt: cursorMessage.createdAt
+            }
+        },
+        {
+            createdAt: cursorMessage.createdAt,
+            _id: {
+                $lt: cursorMessage._id
+            }
+        }
+    ];
+}
+
+    const messages = await Chat.find(filter)
+        .populate("user", "name")
+        .sort({
+            createdAt: -1,
+            _id: -1
+        })
+        .limit(limit + 1)
+        .lean();
+
+    const hasMore = messages.length > limit;
+
+    if (hasMore) {
+        messages.pop();
+    }
+
+    return res.status(200).json({
+        success: true,
+        message: "Chat history fetched successfully",
+        data: {
+            messages,
+            pagination: {
+                limit,
+                hasMore,
+                nextCursor: hasMore
+                    ? messages[messages.length - 1]._id
+                    : null
+            }
+        }
+    });
+});
+
+
