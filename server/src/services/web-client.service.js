@@ -1,10 +1,12 @@
 export class MatchWebSocketClient {
-  constructor(matchId, lastReceivedSeq = 0, onBall, onGap) {
+  constructor(matchId, lastReceivedSeq = 0, onBall, onGap, onChat) {
     this.matchId = matchId;
     this.lastReceivedSeq = lastReceivedSeq;
 
     this.onBall = onBall;
     this.onGap = onGap;
+
+    this.onChat = onChat;
 
     this.socket = null;
     this.pendingEvents = new Map();
@@ -34,7 +36,20 @@ export class MatchWebSocketClient {
       const event = JSON.parse(message.data);
 
       if (event.type === "ball") {
-        this.handleBallEvent(event);
+          this.handleBallEvent(event);
+      }
+
+      if (event.type === "leaderboard") {
+          console.log("Leaderboard updated:", event.data);
+      }
+
+      if (event.type === "chat") {
+          console.log("New chat message:", event.data);
+
+          // Update your chat UI here.
+          if (this.onChat) {
+              this.onChat(event.data);
+          }
       }
     };
 

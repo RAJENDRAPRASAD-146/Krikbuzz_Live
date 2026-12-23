@@ -253,3 +253,29 @@ export const broadcastLeaderboardToMatch = (
         }
     }
 };
+
+
+export const broadcastChatToMatch = (matchId, chatMessage) => {
+    const subscribers = matchSubscriptions.get(matchId);
+
+    if (!subscribers || subscribers.size === 0) {
+        return;
+    }
+
+    const event = {
+        type: "chat",
+        matchId,
+        data: {
+            _id: chatMessage._id,
+            message: chatMessage.message,
+            user: chatMessage.user,
+            createdAt: chatMessage.createdAt
+        }
+    };
+
+    for (const socket of subscribers) {
+        if (socket.readyState === WebSocket.OPEN) {
+            socket.send(JSON.stringify(event));
+        }
+    }
+};
