@@ -7,6 +7,8 @@ import { createMatchValidator, updateMatchStatusValidator } from "../validators/
 import { validate } from "../middlewares/validator.middleware.js";
 import { createBallValidator, getMatchBallsValidator } from "../validators/ball.validator.js";
 import { createBall, getMatchBalls, getMatchScoreboard } from "../controllers/ball.controller.js";
+import { createPredictionValidator } from "../validators/prediction.validator.js";
+import { createPrediction } from "../controllers/prediction.controller.js";
 
 
 
@@ -31,5 +33,8 @@ router.route("/:id/balls").get(verifyJWT, getMatchBallsValidator(), validate, ge
 
 // Fan and Admin: Retrieve scoreboard
 router.route("/:id/scoreboard").get(verifyJWT, getMatchBallsValidator(), validate, getMatchScoreboard)
+
+// Fan can predict the score for an over
+router.route("/:id/predictions").post(verifyJWT, createPredictionValidator(), validate, createPrediction)
 
 export default router;
