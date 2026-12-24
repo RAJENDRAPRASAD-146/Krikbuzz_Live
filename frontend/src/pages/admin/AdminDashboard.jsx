@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 
 import axiosInstance from "../../api/axios";
-import { startMatchSimulation } from "../../api/simulation.api";
+import { startMatchSimulation, startNextInningsSimulation } from "../../api/simulation.api";
 
 function AdminDashboard() {
     const [matches, setMatches] = useState([]);
@@ -23,6 +23,8 @@ function AdminDashboard() {
     const [simulationLoadingId, setSimulationLoadingId] = useState(null);
     const [simulationMessage, setSimulationMessage] = useState("");
     const [simulationError, setSimulationError] = useState("");
+
+
 
     const handleStartSimulation = async (match) => {
     try {
@@ -135,6 +137,25 @@ function AdminDashboard() {
     }
     };
 
+    const handleStartNextInnings = async (match) => {
+    try {
+        setSimulationLoadingId(match.matchId);
+        setSimulationMessage("");
+        setSimulationError("");
+
+        const response = await startNextInningsSimulation(match.matchId);
+
+        setSimulationMessage(response.message);
+        await fetchMatches();
+    } catch (error) {
+        setSimulationError(
+            error.response?.data?.message ||
+            "Unable to start next innings."
+        );
+    } finally {
+        setSimulationLoadingId(null);
+    }
+    };
     return (
         <div className="min-h-screen bg-brand-navy text-white">
             {/* Header */}
@@ -343,6 +364,18 @@ function AdminDashboard() {
                     : "Start Simulation"}
             </button>
         )}
+
+        {match.status === "live" && match.currentInnings === 1 && (
+    <button
+        onClick={() => handleStartNextInnings(match)}
+        disabled={simulationLoadingId === match.matchId}
+        className="rounded-lg bg-blue-500 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
+    >
+        {simulationLoadingId === match.matchId
+            ? "Starting..."
+            : "Start 2nd Innings"}
+    </button>
+    )}
     </div>
 </td>
                                         </tr>

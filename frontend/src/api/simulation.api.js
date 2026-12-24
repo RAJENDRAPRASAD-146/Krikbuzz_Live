@@ -7,3 +7,11 @@ export const startMatchSimulation = async (matchId) => {
 
     return response.data;
 };
+
+export const startNextInningsSimulation = async (matchId) => {
+    const response = await axiosInstance.post(
+        `/matches/${matchId}/simulate/next-innings`
+    );
+
+    return response.data;
+};
