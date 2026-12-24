@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { useMatchSocket } from "../hooks/useMatchSocket";
 import ChatPanel from "../components/chat/ChatPanel";
+import AskMatch from "../components/ai/AskMatch";
+import AICommentary from "../components/ai/AiCommentary";
+
 
 import {
     ArrowLeft,
@@ -10,7 +13,8 @@ import {
     Activity,
     MessageCircle,
     Trophy,
-    Target
+    Target,
+    Sparkles
 } from "lucide-react";
 
 import Navbar from "../components/layout/Navbar";
@@ -145,13 +149,14 @@ const { connectionStatus: socketStatus } = useMatchSocket({
         )
         : [];
 
-   const tabs = [
+  const tabs = [
     { id: "score", label: "Live Score", icon: Activity },
     { id: "commentary", label: "Commentary", icon: MessageCircle },
     { id: "chat", label: "Fan Chat", icon: MessageCircle },
+    { id: "ask", label: "Ask AI", icon: Sparkles },
     { id: "predictions", label: "Predictions", icon: Target },
     { id: "leaderboard", label: "Leaderboard", icon: Trophy }
-    ];
+];
 
     const refreshLiveData = async () => {
     if (refreshInProgressRef.current) {
@@ -401,9 +406,10 @@ const { connectionStatus: socketStatus } = useMatchSocket({
                                 </section>
 
                                 <section className="mt-6 rounded-2xl border border-slate-800 bg-brand-card p-5">
-    <h2 className="mb-4 font-bold text-white">
-        AI Commentary
-    </h2>
+    <AICommentary
+    commentary={commentary}
+    connectionStatus={connectionStatus}
+    />
 
     {commentary.length === 0 ? (
         <p className="text-sm text-slate-500">
@@ -434,7 +440,14 @@ const { connectionStatus: socketStatus } = useMatchSocket({
                         )}
 
                         {activeTab === "commentary" && (
-                            <BallByBall balls={balls} />
+                            <div className="space-y-6">
+                                <AICommentary
+                                    commentary={commentary}
+                                    connectionStatus={connectionStatus}
+                                />
+
+                                <BallByBall balls={balls} />
+                            </div>
                         )}
 
                         {activeTab === "predictions" && (
@@ -456,6 +469,10 @@ const { connectionStatus: socketStatus } = useMatchSocket({
                                 matchId={matchId}
                                 incomingMessage={incomingChatMessage}
                             />
+                        )}
+
+                        {activeTab === "ask" && (
+                            <AskMatch matchId={matchId} />
                         )}
                     </>
                 )}
