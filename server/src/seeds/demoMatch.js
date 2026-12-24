@@ -22,6 +22,13 @@ export const seedDemoMatch = async () => {
           teamA: "India",
           teamB: "Australia",
           totalOvers: 20,
+          format: "T20",
+          scheduledStartTime: new Date(),
+          venue: {
+            name: "Wankhede Stadium",
+            city: "Mumbai",
+            country: "India",
+          },
         },
       },
 

@@ -8,6 +8,7 @@ import AdminDashboard from "../pages/admin/AdminDashboard";
 
 import ProtectedRoute from "./ProtectedRoute";
 import AdminRoute from "./AdminRoute";
+import MatchDetails from "../pages/MatchDetails";
 
 function AppRoutes() {
     return (
@@ -20,7 +21,10 @@ function AppRoutes() {
             <Route element={<ProtectedRoute />}>
                 <Route path="/" element={<Home />} />
                 <Route path="/profile" element={<Profile />} />
-                <Route path="/matches/:matchId" element={<div>Match Details Coming Soon</div>} />
+                <Route
+                    path="/matches/:matchId"
+                    element={<MatchDetails />}
+                />
             </Route>
 
             {/* Admin-only routes */}

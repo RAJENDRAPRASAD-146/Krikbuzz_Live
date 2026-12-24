@@ -32,7 +32,7 @@ function MatchCard({ match }) {
 
                 <div>
                     <h3 className="text-lg font-bold text-white">
-                        {match.teamA}
+                        {match.teamA || "TBD"}
                     </h3>
                 </div>
 
@@ -42,7 +42,7 @@ function MatchCard({ match }) {
 
                 <div className="text-right">
                     <h3 className="text-lg font-bold text-white">
-                        {match.teamB}
+                        {match.teamB || "TBD"}
                     </h3>
                 </div>
 
@@ -52,18 +52,20 @@ function MatchCard({ match }) {
 
                 <div className="flex items-center gap-2 text-sm text-slate-400">
                     <MapPin size={16} />
-                    {match.venue.city}, {match.venue.country}
+                    {match.venue?.city || "TBD"}, {match.venue?.country || ""}
                 </div>
 
                 <div className="flex items-center gap-2 text-sm text-slate-400">
                     <CalendarDays size={16} />
-                    {new Date(match.scheduledStartTime).toLocaleString()}
+                    {match.scheduledStartTime
+                        ? new Date(match.scheduledStartTime).toLocaleString()
+                        : "TBD"}
                 </div>
 
                 <div className="flex items-center justify-between pt-2">
 
                     <span className="text-xs text-slate-500">
-                        {match.format} · {match.totalOvers} Overs
+                        {match.format || "—"} · {match.totalOvers ?? "—"} Overs
                     </span>
 
                     <Link
