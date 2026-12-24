@@ -17,6 +17,8 @@ function AdminDashboard() {
     const [matches, setMatches] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
+    const [updatingMatchId, setUpdatingMatchId] = useState(null);
+    const [actionError, setActionError] = useState("");
 
     const fetchMatches = async () => {
         try {
@@ -77,6 +79,35 @@ function AdminDashboard() {
         interrupted: "bg-orange-500/10 text-orange-400",
         completed: "bg-blue-500/10 text-blue-400",
         abandoned: "bg-red-500/10 text-red-400"
+    };
+
+    const allowedTransitions = {
+        upcoming: ["live", "abandoned"],
+        live: ["interrupted", "completed", "abandoned"],
+        interrupted: ["live", "completed", "abandoned"],
+        completed: [],
+        abandoned: []
+    };
+
+    const handleStatusChange = async (match, newStatus) => {
+    try {
+        setUpdatingMatchId(match.matchId);
+        setActionError("");
+
+        await axiosInstance.patch(
+            `/matches/${match.matchId}/status`,
+            { status: newStatus }
+        );
+
+        await fetchMatches();
+    } catch (err) {
+        setActionError(
+            err.response?.data?.message ||
+            "Failed to update match status."
+        );
+    } finally {
+        setUpdatingMatchId(null);
+    }
     };
 
     return (
@@ -154,6 +185,12 @@ function AdminDashboard() {
                     })}
                 </div>
 
+                {actionError && (
+                        <div className="mb-5 rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-400">
+                        {actionError}
+                    </div>
+                )}
+
                 {/* Match Management */}
                 <section className="rounded-2xl border border-slate-800 bg-brand-card">
                     <div className="border-b border-slate-800 p-5">
@@ -206,6 +243,7 @@ function AdminDashboard() {
                                         <th className="px-5 py-4">Format</th>
                                         <th className="px-5 py-4">Venue</th>
                                         <th className="px-5 py-4">Status</th>
+                                        <th className="px-5 py-4">Actions</th>
                                     </tr>
                                 </thead>
 
@@ -243,6 +281,22 @@ function AdminDashboard() {
                                                     {match.status}
                                                 </span>
                                             </td>
+                                            <td className="px-5 py-4">
+    <div className="flex flex-wrap gap-2">
+        {allowedTransitions[match.status]?.map((status) => (
+            <button
+                key={status}
+                disabled={updatingMatchId === match.matchId}
+                onClick={() => handleStatusChange(match, status)}
+                className="rounded-lg border border-slate-700 px-3 py-2 text-xs font-semibold capitalize text-slate-200 transition hover:border-brand-blue hover:bg-blue-500/10 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+                {updatingMatchId === match.matchId
+                    ? "Updating..."
+                    : status}
+            </button>
+        ))}
+    </div>
+    </td>
                                         </tr>
                                     ))}
                                 </tbody>
