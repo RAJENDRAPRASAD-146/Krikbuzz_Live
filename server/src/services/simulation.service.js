@@ -167,3 +167,19 @@ export const handleSimulationStatusChange = ({
 
     return false;
 };
+
+//Simulation Restart for the Next Innings
+export const restartSimulation = (matchId, runDelivery) => {
+    const simulation = activeSimulations.get(matchId);
+
+    if (!simulation || simulation.status !== "paused") {
+        return false;
+    }
+
+    simulation.runDelivery = runDelivery;
+    simulation.status = "running";
+
+    scheduleNextDelivery(matchId, simulation);
+
+    return true;
+};

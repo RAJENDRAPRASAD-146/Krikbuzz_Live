@@ -29,7 +29,7 @@ import { chatRateLimit } from "../middlewares/chatRateLimit.middleware.js";
 import { askMatchValidator } from "../validators/askMatch.validator.js";
 import { askMatch } from "../controllers/askMatch.controller.js";
 import { startSimulationValidator } from "../validators/simulation.validator.js";
-import { startMatchSimulation } from "../controllers/simulation.controller.js";
+import { startMatchSimulation, startNextInningsSimulation } from "../controllers/simulation.controller.js";
 
 const router = Router();
 
@@ -100,5 +100,8 @@ router.route("/:id/ask").post(verifyJWT, askMatchValidator(), validate, askMatch
 // match simulation
 router.route(":/id/simulate").post(verifyJWT, authorizeRoles("admin"), startSimulationValidator(), validate, startMatchSimulation);
 
+
+// Add Next Innings API Route
+router.route("/:id/simulate/next-innings").post(verifyJWT, authorizeRoles("admin"), startSimulationValidator(), validate, startNextInningsSimulation);
 
 export default router;

@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 
 import axiosInstance from "../../api/axios";
+import { startMatchSimulation } from "../../api/simulation.api";
 
 function AdminDashboard() {
     const [matches, setMatches] = useState([]);
@@ -19,6 +20,30 @@ function AdminDashboard() {
     const [error, setError] = useState("");
     const [updatingMatchId, setUpdatingMatchId] = useState(null);
     const [actionError, setActionError] = useState("");
+    const [simulationLoadingId, setSimulationLoadingId] = useState(null);
+    const [simulationMessage, setSimulationMessage] = useState("");
+    const [simulationError, setSimulationError] = useState("");
+
+    const handleStartSimulation = async (match) => {
+    try {
+        setSimulationLoadingId(match.matchId);
+        setSimulationMessage("");
+        setSimulationError("");
+
+        const response = await startMatchSimulation(match.matchId);
+
+        setSimulationMessage(
+            response.message || "Simulation started successfully."
+        );
+    } catch (error) {
+        setSimulationError(
+            error.response?.data?.message ||
+            "Unable to start simulation."
+        );
+    } finally {
+        setSimulationLoadingId(null);
+    }
+    };
 
     const fetchMatches = async () => {
         try {
@@ -236,6 +261,17 @@ function AdminDashboard() {
                         </div>
                     ) : (
                         <div className="overflow-x-auto">
+                            {simulationMessage && (
+    <p className="mb-3 text-sm text-green-400">
+        {simulationMessage}
+    </p>
+)}
+
+{simulationError && (
+    <p className="mb-3 text-sm text-red-400">
+        {simulationError}
+    </p>
+)}
                             <table className="w-full min-w-162.5 text-left">
                                 <thead className="bg-slate-900/70 text-xs uppercase text-slate-500">
                                     <tr>
@@ -281,7 +317,7 @@ function AdminDashboard() {
                                                     {match.status}
                                                 </span>
                                             </td>
-                                            <td className="px-5 py-4">
+                                           <td className="px-5 py-4">
     <div className="flex flex-wrap gap-2">
         {allowedTransitions[match.status]?.map((status) => (
             <button
@@ -295,8 +331,20 @@ function AdminDashboard() {
                     : status}
             </button>
         ))}
+
+        {match.status === "live" && (
+            <button
+                onClick={() => handleStartSimulation(match)}
+                disabled={simulationLoadingId === match.matchId}
+                className="rounded-lg bg-yellow-500 px-3 py-2 text-xs font-semibold text-black disabled:opacity-50"
+            >
+                {simulationLoadingId === match.matchId
+                    ? "Starting..."
+                    : "Start Simulation"}
+            </button>
+        )}
     </div>
-    </td>
+</td>
                                         </tr>
                                     ))}
                                 </tbody>
