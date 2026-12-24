@@ -143,3 +143,27 @@ export const getSimulationStatus = (matchId) => {
 
     return simulation?.status || "stopped";
 };
+
+// handle Simulation Status Change
+export const handleSimulationStatusChange = ({
+    matchId,
+    previousStatus,
+    newStatus
+}) => {
+    if (newStatus === "interrupted") {
+        return pauseSimulation(matchId);
+    }
+
+    if (
+        previousStatus === "interrupted" &&
+        newStatus === "live"
+    ) {
+        return resumeSimulation(matchId);
+    }
+
+    if (["completed", "abandoned"].includes(newStatus)) {
+        return stopSimulation(matchId);
+    }
+
+    return false;
+};

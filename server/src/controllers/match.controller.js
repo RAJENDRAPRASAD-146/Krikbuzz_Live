@@ -1,4 +1,5 @@
 import { Match } from "../models/match.model.js";
+import { handleSimulationStatusChange } from "../services/simulation.service.js";
 import { ApiError } from "../utils/ApiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 
@@ -110,6 +111,8 @@ export const updateMatchStatus = asyncHandler(async (req, res) => {
 
   const currentStatus = match.status;
 
+  const previousStatus = match.status;
+
   if (!allowedTransitions[currentStatus].includes(status)) {
     throw new ApiError(
       400,
@@ -150,6 +153,12 @@ export const updateMatchStatus = asyncHandler(async (req, res) => {
   match.status = status;
 
   await match.save();
+
+  handleSimulationStatusChange({
+    matchId: match.matchId,
+    previousStatus,
+    newStatus: match.status
+  })
 
   return res.status(200).json({
     success: true,
