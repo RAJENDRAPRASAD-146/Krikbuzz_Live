@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { useMatchSocket } from "../hooks/useMatchSocket";
+import ChatPanel from "../components/chat/ChatPanel";
 
 import {
     ArrowLeft,
@@ -48,6 +49,7 @@ function MatchDetails() {
 
     const [commentary, setCommentary] = useState([]);
     const [leaderboardRefreshKey, setLeaderboardRefreshKey] = useState(0);
+    const [incomingChatMessage, setIncomingChatMessage] = useState(null);
 
     const handleLeaderboardEvent = () => {
         setLeaderboardRefreshKey((previous) => previous + 1);
@@ -68,6 +70,9 @@ const handleCommentaryEvent = (event) => {
         return [event, ...previous].slice(0, 20);
     });
 };
+    const handleChatEvent = (event) => {
+        setIncomingChatMessage(event);
+    };
 
 const { connectionStatus: socketStatus } = useMatchSocket({
     matchId,
@@ -75,6 +80,7 @@ const { connectionStatus: socketStatus } = useMatchSocket({
     since: lastSeqRef.current,
     onBall: handleBallEvent,
     onCommentary: handleCommentaryEvent,
+    onChat: handleChatEvent,
     onLeaderboard: handleLeaderboardEvent
 });
 
@@ -139,11 +145,12 @@ const { connectionStatus: socketStatus } = useMatchSocket({
         )
         : [];
 
-    const tabs = [
-        { id: "score", label: "Live Score", icon: Activity },
-        { id: "commentary", label: "Commentary", icon: MessageCircle },
-        { id: "predictions", label: "Predictions", icon: Target },
-        { id: "leaderboard", label: "Leaderboard", icon: Trophy }
+   const tabs = [
+    { id: "score", label: "Live Score", icon: Activity },
+    { id: "commentary", label: "Commentary", icon: MessageCircle },
+    { id: "chat", label: "Fan Chat", icon: MessageCircle },
+    { id: "predictions", label: "Predictions", icon: Target },
+    { id: "leaderboard", label: "Leaderboard", icon: Trophy }
     ];
 
     const refreshLiveData = async () => {
@@ -441,6 +448,13 @@ const { connectionStatus: socketStatus } = useMatchSocket({
                             <Leaderboard
                                 matchId={matchId}
                                 refreshKey={leaderboardRefreshKey}
+                            />
+                        )}
+
+                        {activeTab === "chat" && (
+                            <ChatPanel
+                                matchId={matchId}
+                                incomingMessage={incomingChatMessage}
                             />
                         )}
                     </>
