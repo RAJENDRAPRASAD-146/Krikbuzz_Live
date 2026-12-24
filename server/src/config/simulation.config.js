@@ -1,0 +1,7 @@
+export const SIMULATION_CONFIG = {
+    DELIVERY_INTERVAL_MS: 3000,
+
+    MAX_WICKETS: 10,
+
+    MAX_RETRY_ATTEMPTS: 3
+};

@@ -28,6 +28,8 @@ import { getChatHistory, sendChatMessage } from "../controllers/chat.controller.
 import { chatRateLimit } from "../middlewares/chatRateLimit.middleware.js";
 import { askMatchValidator } from "../validators/askMatch.validator.js";
 import { askMatch } from "../controllers/askMatch.controller.js";
+import { startSimulationValidator } from "../validators/simulation.validator.js";
+import { startMatchSimulation } from "../controllers/simulation.controller.js";
 
 const router = Router();
 
@@ -94,5 +96,9 @@ router.route("/:id/chat").get(verifyJWT, getChatHistoryValidator(), validate, ge
 
 // ask about the match
 router.route("/:id/ask").post(verifyJWT, askMatchValidator(), validate, askMatch);
+
+// match simulation
+router.route(":/id/simulate").post(verifyJWT, authorizeRoles("admin"), startSimulationValidator(), validate, startMatchSimulation);
+
 
 export default router;
