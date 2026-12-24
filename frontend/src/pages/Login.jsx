@@ -3,8 +3,11 @@ import { Link, useNavigate } from "react-router-dom";
 import { loginUser } from "../api/auth.api";
 import { getApiErrorMessage } from "../api/apiError";
 import AuthLayout from "../components/layout/AuthLayout";
+import { useAuth } from "../hooks/useAuth";
 
 function Login() {
+
+    const { login } = useAuth();
     const navigate = useNavigate();
 
     const [formData, setFormData] = useState({
@@ -30,10 +33,10 @@ function Login() {
         setLoading(true);
 
         try {
-            const response = await loginUser(formData);
+            const authResponse = await loginUser(formData);
 
-            // Support the backend's { data: {...} } response structure.
-            const authData = response.data ?? response;
+            // loginUser returns the API body: { success, message, data: { ... } }.
+            const authData = authResponse.data;
 
             const accessToken =
                 authData.accessToken ?? authData.token;
@@ -44,22 +47,7 @@ function Login() {
                 );
             }
 
-            localStorage.setItem("accessToken", accessToken);
-
-            if (authData.refreshToken) {
-                localStorage.setItem(
-                    "refreshToken",
-                    authData.refreshToken
-                );
-            }
-
-            if (authData.user) {
-                localStorage.setItem(
-                    "user",
-                    JSON.stringify(authData.user)
-                );
-            }
-
+            login(authData);
             navigate("/");
         } catch (err) {
             setError(
