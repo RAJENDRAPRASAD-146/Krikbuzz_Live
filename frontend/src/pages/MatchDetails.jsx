@@ -54,13 +54,18 @@ function MatchDetails() {
     const [commentary, setCommentary] = useState([]);
     const [leaderboardRefreshKey, setLeaderboardRefreshKey] = useState(0);
     const [incomingChatMessage, setIncomingChatMessage] = useState(null);
+    const [matchResult, setMatchResult] = useState(null);
 
     const handleLeaderboardEvent = () => {
         setLeaderboardRefreshKey((previous) => previous + 1);
     };
 
-    const handleBallEvent = () => {
-        refreshLiveData();
+    const handleBallEvent = (event) => {
+    if (!event?.seq) return;
+
+    if (event.seq <= lastSeqRef.current) return;
+
+    refreshLiveData();
     };
 
 const handleCommentaryEvent = (event) => {
@@ -85,7 +90,8 @@ const { connectionStatus: socketStatus } = useMatchSocket({
     onBall: handleBallEvent,
     onCommentary: handleCommentaryEvent,
     onChat: handleChatEvent,
-    onLeaderboard: handleLeaderboardEvent
+    onLeaderboard: handleLeaderboardEvent,
+    onResult: (result) => setMatchResult(result)
 });
 
     useEffect(() => {
@@ -109,6 +115,7 @@ const { connectionStatus: socketStatus } = useMatchSocket({
                 if (cancelled) return;
 
                 setMatch(matchResponse.data);
+                setMatchResult(matchResponse.data.result || null);
                 setScoreboard(scoreboardResponse.data);
                 const initialBalls = ballsResponse.data || [];
 
@@ -369,7 +376,27 @@ const { connectionStatus: socketStatus } = useMatchSocket({
                                     scoreboard={scoreboard}
                                     match={match}
                                 />
+                                {matchResult && (
+    <section className="mt-4 rounded-2xl border border-yellow-500/30 bg-linear-to-br from-yellow-500/10 to-brand-card p-5">
+        <div className="flex items-center gap-2">
+            <Trophy className="h-5 w-5 text-yellow-400" />
 
+            <h3 className="font-bold text-yellow-400">
+                Match Completed
+            </h3>
+        </div>
+
+        <p className="mt-3 text-xl font-bold text-white">
+            {matchResult.summary || "Match completed"}
+        </p>
+
+        {matchResult.type && matchResult.margin !== null && (
+            <p className="mt-2 text-sm text-slate-400">
+                Result: {matchResult.type} · Margin: {matchResult.margin}
+            </p>
+        )}
+    </section>
+)}
                                 <section className="mt-6 rounded-2xl border border-slate-800 bg-brand-card p-5">
                                     <div className="mb-5 flex items-center justify-between">
                                         <h2 className="font-bold text-white">

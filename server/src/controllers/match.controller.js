@@ -1,4 +1,5 @@
 import { Match } from "../models/match.model.js";
+import { calculateMatchResult } from "../services/match-result.service.js";
 import { handleSimulationStatusChange } from "../services/simulation.service.js";
 import { ApiError } from "../utils/ApiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
@@ -121,9 +122,32 @@ export const updateMatchStatus = asyncHandler(async (req, res) => {
   }
 
   // Match starts
-  if (currentStatus === "upcoming" && status === "live") {
+if (currentStatus === "upcoming" && status === "live") {
+    if (!match.toss.winner || !match.toss.decision) {
+        throw new ApiError(
+            400,
+            "Toss winner and decision must be configured before starting the match"
+        );
+    }
+
+    const firstBattingTeam =
+        match.toss.decision === "bat"
+            ? match.toss.winner
+            : match.toss.winner === "teamA"
+              ? "teamB"
+              : "teamA";
+
+    const secondBattingTeam =
+        firstBattingTeam === "teamA" ? "teamB" : "teamA";
+
+    match.battingOrder = {
+        firstInnings: firstBattingTeam,
+        secondInnings: secondBattingTeam
+    };
+
+    match.currentInnings = 1;
     match.actualStartTime = new Date();
-  }
+}
 
   // Match is interrupted
   if (status === "interrupted") {
@@ -154,6 +178,9 @@ export const updateMatchStatus = asyncHandler(async (req, res) => {
 
   await match.save();
 
+  if (status === "abandoned") {
+    await calculateMatchResult(id);
+  }
   handleSimulationStatusChange({
     matchId: match.matchId,
     previousStatus,

@@ -7,7 +7,8 @@ export class MatchWebSocketClient {
         onChat,
         onLeaderboard,
         onStatus,
-        onGap
+        onGap,
+        onResult
     }) {
         this.matchId = matchId;
         this.lastReceivedSeq = lastReceivedSeq;
@@ -18,6 +19,7 @@ export class MatchWebSocketClient {
         this.onLeaderboard = onLeaderboard;
         this.onStatus = onStatus;
         this.onGap = onGap;
+        this.onResult = onResult;
 
         this.socket = null;
         this.pendingEvents = new Map();
@@ -29,7 +31,15 @@ export class MatchWebSocketClient {
         this.intentionalClose = false;
     }
 
+    
     connect() {
+        if (
+            this.socket &&
+            (this.socket.readyState === WebSocket.OPEN ||
+            this.socket.readyState === WebSocket.CONNECTING)
+        ) { 
+            return;
+        }
         if (this.intentionalClose) return;
 
         this.onStatus?.("connecting");
@@ -48,6 +58,7 @@ export class MatchWebSocketClient {
         this.socket = new WebSocket(url);
 
         this.socket.onopen = () => {
+            this.reconnectAttempts = 0;
             this.onStatus?.("connected");
             console.log("WebSocket connected:", this.matchId);
         };
@@ -76,7 +87,9 @@ export class MatchWebSocketClient {
                     case "leaderboard":
                         this.onLeaderboard?.(event);
                         break;
-
+                    case "match_result":
+                        this.onResult?.(event.data);
+                        break;
                     default:
                         console.warn("Unknown WebSocket event:", event.type);
                 }

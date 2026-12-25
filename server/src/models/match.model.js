@@ -109,6 +109,32 @@ const matchSchema = new mongoose.Schema(
       default: null,
     },
 
+    result: {
+    winner: {
+        type: String,
+        enum: ["teamA", "teamB", null],
+        default: null
+    },
+
+    type: {
+        type: String,
+        enum: ["runs", "wickets", "tie", "no-result", null],
+        default: null
+    },
+
+    margin: {
+        type: Number,
+        default: null,
+        min: 0
+    },
+
+    summary: {
+        type: String,
+        default: "",
+        trim: true
+    }
+},
+
     // Stadium and venue information
     venue: {
       name: {
@@ -194,6 +220,19 @@ const matchSchema = new mongoose.Schema(
       ref: "User",
       default: null,
     },
+
+    battingOrder: {
+    firstInnings: {
+        type: String,
+        enum: ["teamA", "teamB"],
+        default: null
+    },
+    secondInnings: {
+        type: String,
+        enum: ["teamA", "teamB"],
+        default: null
+    }
+},
   },
   {
     timestamps: true,

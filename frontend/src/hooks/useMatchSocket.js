@@ -8,7 +8,8 @@ export function useMatchSocket({
     onBall,
     onCommentary,
     onChat,
-    onLeaderboard
+    onLeaderboard,
+    onResult
 }) {
     const [connectionStatus, setConnectionStatus] =
         useState("disconnected");
@@ -17,13 +18,20 @@ export function useMatchSocket({
     const callbacksRef = useRef({});
 
     useEffect(() => {
-        callbacksRef.current = {
-            onBall,
-            onCommentary,
-            onChat,
-            onLeaderboard
-        };
-    }, [onBall, onCommentary, onChat, onLeaderboard]);
+    callbacksRef.current = {
+        onBall,
+        onCommentary,
+        onChat,
+        onLeaderboard,
+        onResult,
+    };
+}, [
+    onBall,
+    onCommentary,
+    onChat,
+    onLeaderboard,
+    onResult,
+]);
 
     useEffect(() => {
         if (!enabled || !matchId) return;
@@ -49,8 +57,13 @@ export function useMatchSocket({
 
             onGap: (gap) => {
                 console.warn("Ball sequence gap:", gap);
-            }
-        });
+                callbacksRef.current.onGap?.(gap);
+            },
+            onResult: (result) =>
+                callbacksRef.current.onResult?.(result)
+            });
+
+        
 
         client.connect();
 

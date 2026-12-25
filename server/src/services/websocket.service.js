@@ -32,13 +32,20 @@ const sendBallEvent = (socket, event) => {
 
 // Replay stored balls and drain buffered live events
 const processReplay = async (socket) => {
-  const state = socket.syncState;
+  const processReplay = async (socket) => {
+    const state = socket.syncState;
 
-  if (!state || state.processing || socket.readyState !== WebSocket.OPEN) {
-    return;
+    if (!state || socket.readyState !== WebSocket.OPEN) {
+        return;
+    }
+
+    if (state.processing) {
+        state.replayRequested = true;
+        return;
+    }
+
+    state.processing = true;
   }
-
-  state.processing = true;
 
   try {
     // Fetch persisted balls that this client has not received
@@ -92,10 +99,19 @@ const processReplay = async (socket) => {
     if (socket.readyState === WebSocket.OPEN) {
       socket.close(1011, "Replay failed");
     }
-  } finally {
+  }finally {
     state.processing = false;
-  }
-};
+
+    if (
+        state.replayRequested &&
+        socket.readyState === WebSocket.OPEN
+    ) {
+        state.replayRequested = false;
+        processReplay(socket);
+    }
+}
+  };
+
 
 export const initializeWebSocketServer = (httpServer) => {
   wss = new WebSocketServer({
@@ -134,6 +150,7 @@ export const initializeWebSocketServer = (httpServer) => {
       buffer: new Map(),
       syncing: true,
       processing: false,
+      replayRequested: false,
     };
 
     // Subscribe BEFORE starting replay
@@ -297,6 +314,28 @@ export const broadcastCommentaryToMatch = (matchId, ball, commentary) => {
         ball: ball.ballInOver,
         commentary,
         createdAt: new Date()
+    };
+
+    const message = JSON.stringify(event);
+
+    for (const socket of subscribers) {
+        if (socket.readyState === WebSocket.OPEN) {
+            socket.send(message);
+        }
+    }
+};
+
+export const broadcastMatchResultToMatch = (matchId, result) => {
+    const subscribers = matchSubscriptions.get(matchId);
+
+    if (!subscribers || subscribers.size === 0) {
+        return;
+    }
+
+    const event = {
+        type: "match_result",
+        matchId,
+        data: result
     };
 
     const message = JSON.stringify(event);

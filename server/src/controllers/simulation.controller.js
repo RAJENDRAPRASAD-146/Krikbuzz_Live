@@ -16,6 +16,7 @@ import {
 } from "../services/simulation-delivery.service.js";
 import { evaluateOverPredictions } from "../services/prediction.service.js";
 import { Ball } from "../models/ball.model.js";
+import { calculateMatchResult } from "../services/match-result.service.js";
 
 
 export const startMatchSimulation = asyncHandler(async (req, res) => {
@@ -29,6 +30,13 @@ export const startMatchSimulation = asyncHandler(async (req, res) => {
 
     if (match.status !== "live") {
         throw new ApiError(409, "Only live matches can be simulated");
+    }
+
+    if (![1, 2].includes(match.currentInnings)) {
+        throw new ApiError(
+            409,
+            "Match innings must be initialized to 1 or 2 before simulation"
+        );
     }
 
     const existingBalls = await Ball.find({
@@ -73,6 +81,30 @@ const simulationState = {
             innings: simulationState.innings,
             delivery
         });
+
+        if (simulationState.innings === 1) {
+    const wickets = await Ball.countDocuments({
+        matchId: id,
+        innings: 1,
+        isWicket: true
+    });
+
+    if (wickets >= 10) {
+        await evaluateOverPredictions(
+            id,
+            1,
+            simulationState.over
+        );
+
+        pauseSimulation(id);
+
+        console.log(
+            "First innings ended all out. Waiting for Admin."
+        );
+
+        return;
+    }
+}
 
         if (delivery.isLegalDelivery) {
     simulationState.ballInOver++;
@@ -143,18 +175,28 @@ export const startNextInningsSimulation = asyncHandler(
             );
         }
 
-        const legalBalls = await Ball.countDocuments({
-            matchId: id,
-            innings: 1,
-            isLegalDelivery: true
-        });
+        const [legalBalls, wickets] = await Promise.all([
+    Ball.countDocuments({
+        matchId: id,
+        innings: 1,
+        isLegalDelivery: true
+    }),
+    Ball.countDocuments({
+        matchId: id,
+        innings: 1,
+        isWicket: true
+    })
+]);
 
-        if (legalBalls < match.totalOvers * 6) {
-            throw new ApiError(
-                409,
-                "Previous innings is not completed"
-            );
-        }
+const inningsCompleted =
+    legalBalls >= match.totalOvers * 6 || wickets >= 10;
+
+if (!inningsCompleted) {
+    throw new ApiError(
+        409,
+        "Previous innings is not completed"
+    );
+}
 
         const updatedMatch = await Match.findOneAndUpdate(
             {
@@ -201,6 +243,50 @@ export const startNextInningsSimulation = asyncHandler(
                 delivery
             });
 
+            const inningsScores = await Ball.aggregate([
+    {
+        $match: {
+            matchId: id,
+            innings: { $in: [1, 2] }
+        }
+    },
+    {
+        $group: {
+            _id: "$innings",
+            runs: { $sum: "$runs.total" },
+            wickets: {
+                $sum: { $cond: ["$isWicket", 1, 0] }
+            }
+        }
+    }
+]);
+
+const firstInnings = inningsScores.find(
+    (score) => score._id === 1
+);
+
+const secondInnings = inningsScores.find(
+    (score) => score._id === 2
+);
+
+const target = (firstInnings?.runs || 0) + 1;
+const chaseCompleted =
+    (secondInnings?.runs || 0) >= target ||
+    (secondInnings?.wickets || 0) >= 10;
+
+if (chaseCompleted) {
+    await evaluateOverPredictions(
+        id,
+        2,
+        simulationState.over
+    );
+
+    await calculateMatchResult(id);
+
+    stopSimulation(id);
+    return;
+}
+
             if (delivery.isLegalDelivery) {
                 simulationState.ballInOver++;
 
@@ -214,23 +300,67 @@ export const startNextInningsSimulation = asyncHandler(
                     simulationState.over++;
                     simulationState.ballInOver = 1;
 
-                    if (
-                        simulationState.over >= currentMatch.totalOvers
-                    ) {
-                        pauseSimulation(id);
-                    }
+                    if (simulationState.over >= currentMatch.totalOvers) {
+    const inningsScores = await Ball.aggregate([
+        {
+            $match: {
+                matchId: id,
+                innings: { $in: [1, 2] }
+            }
+        },
+        {
+            $group: {
+                _id: "$innings",
+                totalRuns: { $sum: "$runs.total" }
+            }
+        }
+    ]);
+
+    const firstInningsRuns =
+        inningsScores.find((score) => score._id === 1)?.totalRuns || 0;
+
+    const secondInningsRuns =
+        inningsScores.find((score) => score._id === 2)?.totalRuns || 0;
+
+    await Match.findOneAndUpdate(
+        { matchId: id, status: "live", currentInnings: 2 },
+        {
+            $set: {
+                status: "completed",
+                actualEndTime: new Date()
+            }
+        }
+    );
+
+    stopSimulation(id);
+
+    console.log(
+        `Match ${id} completed. Score: ${firstInningsRuns}/${secondInningsRuns}`
+    );
+}
                 }
             }
         };
 
-        const resumed = restartSimulation(id, runDelivery);
+       const resumed = restartSimulation(id, runDelivery);
 
-        if (!resumed) {
-            throw new ApiError(
-                409,
-                "No paused simulation found for this match"
-            );
+if (!resumed) {
+    await Match.findOneAndUpdate(
+        {
+            matchId: id,
+            status: "live",
+            currentInnings: 2
+        },
+        {
+            $set: { currentInnings: 1 }
         }
+    );
+
+    throw new ApiError(
+        409,
+        "No paused simulation found. Innings update rolled back."
+    );
+}
 
         res.status(200).json({
             success: true,
