@@ -1,0 +1,50 @@
+Krikbuzz — Feature Status Log
+=============================
+
+Project: Krikbuzz (Live Cricket Match Simulation Platform)
+Owner: User (self-developed)
+Date: 2026-12-25
+
+Core Features
+------------
+[done] Ball-by-ball cricket match simulation
+[done] Real-time scorecard & over summary via WebSocket
+[done] Live AI-generated commentary per ball
+[done] User registration / login / profile (JWT + cookies)
+[done] Role-based access (user / admin)
+[done] Admin dashboard: create matches, start/stop/pause simulation
+[done] In-match chat with rate limiting & moderation
+[done] Match predictions with scoring
+[done] Global leaderboard
+[done] AI match assistant (ask-match)
+[done] Responsive React + Tailwind UI
+[done] MongoDB persistence (matches, balls, overs, users, chats, predictions)
+
+Backend Modules
+---------------
+[done] Auth routes/controllers/services
+[done] Match routes/controllers/services
+[done] Ball controller & service
+[done] Simulation service (generator, delivery, config)
+[done] Match result service
+[done] Prediction service
+[done] Chat controller & moderation
+[done] WebSocket service
+[done] Ask-match (AI) service
+[done] Health check
+[done] Seed admin script
+
+Frontend Modules
+----------------
+[done] Pages: Home, MatchDetails, Profile, Login, Signup
+[done] Admin: AdminDashboard, CreateMatch
+[done] Components: Scoreboard, Scorecard, BallByBall, MatchCard
+[done] Predictions: PredictionPanel, Leaderboard
+[done] AI: AskMatch, AiCommentary
+[done] Chat: ChatPanel
+[done] Layout: Navbar, AuthLayout
+[done] Routes: ProtectedRoute, AdminRoute, AppRoutes
+[done] Auth context & hooks
+[done] API modules & WebSocket client
+
+
