@@ -3,7 +3,6 @@ import http from "http";
 import app from "./app.js";
 import { env } from "./config/env.js";
 import connectDB from "./db/index.js";
-import { seedDemoMatch } from "./seeds/demoMatch.js";
 import { initializeWebSocketServer } from "./services/websocket.service.js";
 
 const PORT = env.port;
@@ -19,7 +18,6 @@ app.get("/", (req, res) => {
 
 connectDB()
   .then(async () => {
-    await seedDemoMatch();
 
     // Create a shared HTTP server for Express and WebSocket
     const httpServer = http.createServer(app);

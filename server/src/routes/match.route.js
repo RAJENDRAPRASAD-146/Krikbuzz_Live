@@ -20,6 +20,7 @@ import {
   createBall,
   getMatchBalls,
   getMatchScoreboard,
+  getMatchScorecard,
 } from "../controllers/ball.controller.js";
 import { createPredictionValidator, getLeaderboardValidator } from "../validators/prediction.validator.js";
 import { createPrediction, getMatchLeaderboard } from "../controllers/prediction.controller.js";
@@ -43,11 +44,11 @@ router
     validate,
     createMatch,
   );
-// Fan and Admin: Get all matches
-router.route("/").get(verifyJWT, getAllMatches);
+// Fan and Admin: Get all matches (public read)
+router.route("/").get(getAllMatches);
 
-// Fan and Admin: Get a specific matchc;
-router.route("/:id").get(verifyJWT, getMatchById);
+// Fan and Admin: Get a specific match (public read)
+router.route("/:id").get(getMatchById);
 
 // admin changes the match due to any inturruption
 router
@@ -71,34 +72,39 @@ router
     createBall,
   );
 
-// Fan and Admin: Retrieve deliveries
+// Fan and Admin: Retrieve deliveries (public read)
 router
   .route("/:id/balls")
-  .get(verifyJWT, getMatchBallsValidator(), validate, getMatchBalls);
+  .get(getMatchBallsValidator(), validate, getMatchBalls);
 
-// Fan and Admin: Retrieve scoreboard
+// Fan and Admin: Retrieve scoreboard (public read)
 router
   .route("/:id/scoreboard")
-  .get(verifyJWT, getMatchBallsValidator(), validate, getMatchScoreboard);
+  .get(getMatchBallsValidator(), validate, getMatchScoreboard);
+
+// Fan and Admin: Retrieve detailed scorecard (batting + bowling) (public read)
+router
+  .route("/:id/scorecard")
+  .get(getMatchBallsValidator(), validate, getMatchScorecard);
 
 // Fan can predict the score for an over
 router
   .route("/:id/predictions")
   .post(verifyJWT, createPredictionValidator(), validate, createPrediction);
 
-router.route("/:id/leaderboard").get(verifyJWT, getLeaderboardValidator(), validate, getMatchLeaderboard);
+router.route("/:id/leaderboard").get(getLeaderboardValidator(), validate, getMatchLeaderboard);
 
 // Both fans and admins can send messages.
 router.route("/:id/chat").post(verifyJWT, sendChatMessageValidator(), validate, chatRateLimit, sendChatMessage);
 
-// chat history for fans and admins
-router.route("/:id/chat").get(verifyJWT, getChatHistoryValidator(), validate, getChatHistory);
+// chat history for fans and admins (public read)
+router.route("/:id/chat").get(getChatHistoryValidator(), validate, getChatHistory);
 
 // ask about the match
 router.route("/:id/ask").post(verifyJWT, askMatchValidator(), validate, askMatch);
 
 // match simulation
-router.route(":/id/simulate").post(verifyJWT, authorizeRoles("admin"), startSimulationValidator(), validate, startMatchSimulation);
+router.route("/:id/simulate").post(verifyJWT, authorizeRoles("admin"), startSimulationValidator(), validate, startMatchSimulation);
 
 
 // Add Next Innings API Route

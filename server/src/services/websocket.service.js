@@ -5,6 +5,19 @@ let wss;
 
 const matchSubscriptions = new Map();
 
+// Count wickets fallen in an innings up to (and including) a given seq,
+// to derive the wicket number (1st wicket, 2nd wicket, ...).
+const getWicketNumber = async (matchId, innings, seq) => {
+  const count = await Ball.countDocuments({
+    matchId,
+    innings,
+    isWicket: true,
+    seq: { $lte: seq }
+  });
+
+  return count;
+};
+
 // Convert database ball into the WebSocket event format
 const createBallEvent = (ball) => ({
   type: "ball",
@@ -31,8 +44,8 @@ const sendBallEvent = (socket, event) => {
 };
 
 // Replay stored balls and drain buffered live events
+
 const processReplay = async (socket) => {
-  const processReplay = async (socket) => {
     const state = socket.syncState;
 
     if (!state || socket.readyState !== WebSocket.OPEN) {
@@ -45,72 +58,66 @@ const processReplay = async (socket) => {
     }
 
     state.processing = true;
-  }
 
-  try {
-    // Fetch persisted balls that this client has not received
-    const storedBalls = await Ball.find({
-      matchId: socket.matchId,
-      seq: {
-        $gt: state.lastSentSeq,
-      },
-    })
-      .sort({ seq: 1 })
-      .lean();
+    try {
+        // Fetch persisted balls that this client has not received
+        const storedBalls = await Ball.find({
+            matchId: socket.matchId,
+            seq: {
+                $gt: state.lastSentSeq,
+            },
+        })
+            .sort({ seq: 1 })
+            .lean();
 
-    // Merge database events into the live-event buffer
-    for (const ball of storedBalls) {
-      const event = createBallEvent(ball);
+        // Merge database events into the live-event buffer
+        for (const ball of storedBalls) {
+            const event = createBallEvent(ball);
 
-      if (event.seq > state.lastSentSeq) {
-        state.buffer.set(event.seq, event);
-      }
+            if (event.seq > state.lastSentSeq) {
+                state.buffer.set(event.seq, event);
+            }
+        }
+
+        // Send only consecutive events
+        while (socket.readyState === WebSocket.OPEN) {
+            const expectedSeq = state.lastSentSeq + 1;
+            const nextEvent = state.buffer.get(expectedSeq);
+
+            if (!nextEvent) {
+                break;
+            }
+
+            const sent = sendBallEvent(socket, nextEvent);
+
+            if (!sent) {
+                break;
+            }
+
+            state.buffer.delete(expectedSeq);
+        }
+
+        state.syncing = state.buffer.size !== 0;
+
+    } catch (error) {
+        console.error("WebSocket replay failed:", error);
+
+        if (socket.readyState === WebSocket.OPEN) {
+            socket.close(1011, "Replay failed");
+        }
+    } finally {
+        state.processing = false;
+
+        if (
+            state.replayRequested &&
+            socket.readyState === WebSocket.OPEN
+        ) {
+            state.replayRequested = false;
+            processReplay(socket);
+        }
     }
+};
 
-    // Send only consecutive events
-    while (socket.readyState === WebSocket.OPEN) {
-      const expectedSeq = state.lastSentSeq + 1;
-
-      const nextEvent = state.buffer.get(expectedSeq);
-
-      // Stop if the next expected sequence is missing
-      if (!nextEvent) {
-        break;
-      }
-
-      const sent = sendBallEvent(socket, nextEvent);
-
-      if (!sent) {
-        break;
-      }
-
-      state.buffer.delete(expectedSeq);
-    }
-
-    // Switch to normal live delivery only when caught up
-    if (state.buffer.size === 0) {
-      state.syncing = false;
-    } else {
-      state.syncing = true;
-    }
-  } catch (error) {
-    console.error("WebSocket replay failed:", error);
-
-    if (socket.readyState === WebSocket.OPEN) {
-      socket.close(1011, "Replay failed");
-    }
-  }finally {
-    state.processing = false;
-
-    if (
-        state.replayRequested &&
-        socket.readyState === WebSocket.OPEN
-    ) {
-        state.replayRequested = false;
-        processReplay(socket);
-    }
-}
-  };
 
 
 export const initializeWebSocketServer = (httpServer) => {
@@ -208,7 +215,7 @@ export const getMatchSubscribers = (matchId) => {
 };
 
 // Broadcast a newly persisted ball
-export const broadcastBallToMatch = (matchId, ball) => {
+export const broadcastBallToMatch = async (matchId, ball) => {
   const subscribers = matchSubscriptions.get(matchId);
 
   if (!subscribers || subscribers.size === 0) {
@@ -245,6 +252,38 @@ export const broadcastBallToMatch = (matchId, ball) => {
 
     // Recover missing events from MongoDB
     processReplay(socket);
+  }
+
+  // When a wicket falls, broadcast a dedicated wicket notification event
+  // with batter, bowler and wicket number for push notifications.
+  if (ball.isWicket && ball.wicket) {
+    const wicketNumber = await getWicketNumber(
+      matchId,
+      ball.innings,
+      ball.seq
+    );
+
+    const wicketEvent = {
+      type: "wicket",
+      matchId,
+      seq: ball.seq,
+      innings: ball.innings,
+      over: ball.over,
+      ball: ball.ballInOver,
+      batter: ball.batter,
+      bowler: ball.bowler,
+      wicketNumber,
+      kind: ball.wicket.kind || "out",
+      playerOut: ball.wicket.playerOut || ball.batter
+    };
+
+    const message = JSON.stringify(wicketEvent);
+
+    for (const socket of subscribers) {
+      if (socket.readyState === WebSocket.OPEN) {
+        socket.send(message);
+      }
+    }
   }
 };
 

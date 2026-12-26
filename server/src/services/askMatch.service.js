@@ -1,28 +1,29 @@
 
 import OpenAI from "openai";
 
-let openaiClient;
+let groqClient;
 
-const getOpenAIClient = () => {
-    if (!process.env.OPENAI_API_KEY) {
-        throw new Error("OpenAI API key is not configured");
+const getGroqClient = () => {
+    if (!process.env.GROQ_API_KEY) {
+        throw new Error("Groq API key is not configured");
     }
 
-    if (!openaiClient) {
-        openaiClient = new OpenAI({
-            apiKey: process.env.OPENAI_API_KEY
+    if (!groqClient) {
+        groqClient = new OpenAI({
+            apiKey: process.env.GROQ_API_KEY,
+            baseURL: "https://api.groq.com/openai/v1",
         });
     }
 
-    return openaiClient;
+    return groqClient;
 };
 
 export const generateMatchAnswer = async (question, matchData) => {
     try {
-        const openai = getOpenAIClient();
+        const groq = getGroqClient();
 
-        const response = await openai.chat.completions.create({
-            model: "gpt-4.1-mini",
+        const response = await groq.chat.completions.create({
+            model: "openai/gpt-oss-20b",
 
             messages: [
                 {
@@ -86,7 +87,7 @@ ${question}
             response.choices[0]?.message?.content?.trim();
 
         if (!answer) {
-            throw new Error("Empty response from OpenAI");
+            throw new Error("Empty response from Groq");
         }
 
         return answer;

@@ -1,25 +1,26 @@
 
 import OpenAI from "openai";
 
-let openaiClient;
+let groqClient;
 
-const getOpenAIClient = () => {
-    if (!process.env.OPENAI_API_KEY) {
-        throw new Error("OpenAI API key is not configured");
+const getGroqClient = () => {
+    if (!process.env.GROQ_API_KEY) {
+        throw new Error("Groq API key is not configured");
     }
 
-    if (!openaiClient) {
-        openaiClient = new OpenAI({
-            apiKey: process.env.OPENAI_API_KEY
+    if (!groqClient) {
+        groqClient = new OpenAI({
+            apiKey: process.env.GROQ_API_KEY,
+            baseURL: "https://api.groq.com/openai/v1",
         });
     }
 
-    return openaiClient;
+    return groqClient;
 };
 
 export const generateBallCommentary = async (ball) => {
     try {
-        const openai = getOpenAIClient();
+        const groq = getGroqClient();
 
         // Only use information stored in this ball document.
         const ballData = {
@@ -37,8 +38,8 @@ export const generateBallCommentary = async (ball) => {
             wicket: ball.isWicket ? ball.wicket : null
         };
 
-        const response = await openai.chat.completions.create({
-            model: "gpt-4.1-mini",
+        const response = await groq.chat.completions.create({
+            model: "openai/gpt-oss-20b",
             messages: [
                 {
                     role: "system",
@@ -70,9 +71,10 @@ Strict rules:
         });
 
         const commentary = response.choices[0]?.message?.content?.trim();
+            
 
         if (!commentary) {
-            throw new Error("Empty commentary response from OpenAI");
+            throw new Error("Empty commentary response from Groq");
         }
 
         return commentary;

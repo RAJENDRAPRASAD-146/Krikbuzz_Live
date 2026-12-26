@@ -122,32 +122,10 @@ export const updateMatchStatus = asyncHandler(async (req, res) => {
   }
 
   // Match starts
-if (currentStatus === "upcoming" && status === "live") {
-    if (!match.toss.winner || !match.toss.decision) {
-        throw new ApiError(
-            400,
-            "Toss winner and decision must be configured before starting the match"
-        );
-    }
-
-    const firstBattingTeam =
-        match.toss.decision === "bat"
-            ? match.toss.winner
-            : match.toss.winner === "teamA"
-              ? "teamB"
-              : "teamA";
-
-    const secondBattingTeam =
-        firstBattingTeam === "teamA" ? "teamB" : "teamA";
-
-    match.battingOrder = {
-        firstInnings: firstBattingTeam,
-        secondInnings: secondBattingTeam
-    };
-
+  if (currentStatus === "upcoming" && status === "live") {
     match.currentInnings = 1;
     match.actualStartTime = new Date();
-}
+  }
 
   // Match is interrupted
   if (status === "interrupted") {

@@ -48,13 +48,16 @@ const legalBalls = existingBalls.filter(
     (ball) => ball.isLegalDelivery
 ).length;
 
-const simulationState = {
-    innings: match.currentInnings,
-    over: Math.floor(legalBalls / 6),
-    ballInOver: (legalBalls % 6) + 1,
-    batter: "Batter 1",
-    bowler: "Bowler 1"
-};
+    const simulationState = {
+        innings: match.currentInnings,
+        over: Math.floor(legalBalls / 6),
+        ballInOver: (legalBalls % 6) + 1,
+        striker: "Batter 1",
+        nonStriker: "Batter 2",
+        nextBatterIndex: 3,
+        bowler: "Bowler 1",
+        bowlerIndex: 1
+    };
 
     const started = startSimulation(id, async () => {
         const currentMatch = await Match.findOne({ matchId: id });
@@ -74,13 +77,40 @@ const simulationState = {
             return;
         }
 
-        const delivery = generateDelivery(simulationState);
+        const delivery = generateDelivery({
+            ...simulationState,
+            batter: simulationState.striker,
+            bowler: simulationState.bowler
+        });
 
         await persistSimulatedDelivery({
             matchId: id,
             innings: simulationState.innings,
             delivery
         });
+
+        // Strike rotation: swap ends on odd runs off the bat.
+        if (
+            delivery.isLegalDelivery &&
+            delivery.runs.batter % 2 === 1
+        ) {
+            const temp = simulationState.striker;
+            simulationState.striker = simulationState.nonStriker;
+            simulationState.nonStriker = temp;
+        }
+
+        // New batter comes in at the striker's end when a wicket falls.
+        if (delivery.isWicket) {
+            const dismissed = delivery.wicket.playerOut || simulationState.striker;
+
+            if (dismissed === simulationState.striker) {
+                simulationState.striker = `Batter ${simulationState.nextBatterIndex}`;
+                simulationState.nextBatterIndex += 1;
+            } else if (dismissed === simulationState.nonStriker) {
+                simulationState.nonStriker = `Batter ${simulationState.nextBatterIndex}`;
+                simulationState.nextBatterIndex += 1;
+            }
+        }
 
         if (simulationState.innings === 1) {
     const wickets = await Ball.countDocuments({
@@ -110,14 +140,25 @@ const simulationState = {
     simulationState.ballInOver++;
 
     if (simulationState.ballInOver > 6) {
-    await evaluateOverPredictions(
-        id,
-        simulationState.innings,
-        simulationState.over
-    );
+        // End of over: batters swap ends and the bowler changes.
+        const temp = simulationState.striker;
+        simulationState.striker = simulationState.nonStriker;
+        simulationState.nonStriker = temp;
 
-    simulationState.over++;
-    simulationState.ballInOver = 1;
+        // Over is complete: change the bowler for the next over.
+        simulationState.bowlerIndex =
+            simulationState.bowlerIndex === 1 ? 2 : 1;
+
+        simulationState.bowler = `Bowler ${simulationState.bowlerIndex}`;
+
+        await evaluateOverPredictions(
+            id,
+            simulationState.innings,
+            simulationState.over
+        );
+
+        simulationState.over++;
+        simulationState.ballInOver = 1;
 
     if (
         currentMatch.format !== "TEST" &&
@@ -159,13 +200,6 @@ export const startNextInningsSimulation = asyncHandler(
 
         if (match.status !== "live") {
             throw new ApiError(409, "Match must be live");
-        }
-
-        if (match.format === "TEST") {
-            throw new ApiError(
-                400,
-                "Test innings advancement requires manual innings-completion handling"
-            );
         }
 
         if (match.currentInnings !== 1) {
@@ -221,8 +255,11 @@ if (!inningsCompleted) {
             innings: 2,
             over: 0,
             ballInOver: 1,
-            batter: "Batter 1",
-            bowler: "Bowler 1"
+            striker: "Batter 1",
+            nonStriker: "Batter 2",
+            nextBatterIndex: 3,
+            bowler: "Bowler 1",
+            bowlerIndex: 1
         };
 
         const runDelivery = async () => {
@@ -235,13 +272,40 @@ if (!inningsCompleted) {
                 return;
             }
 
-            const delivery = generateDelivery(simulationState);
+            const delivery = generateDelivery({
+                ...simulationState,
+                batter: simulationState.striker,
+                bowler: simulationState.bowler
+            });
 
             await persistSimulatedDelivery({
                 matchId: id,
                 innings: 2,
                 delivery
             });
+
+            // Strike rotation: swap ends on odd runs off the bat.
+            if (
+                delivery.isLegalDelivery &&
+                delivery.runs.batter % 2 === 1
+            ) {
+                const temp = simulationState.striker;
+                simulationState.striker = simulationState.nonStriker;
+                simulationState.nonStriker = temp;
+            }
+
+            // New batter comes in at the striker's end when a wicket falls.
+            if (delivery.isWicket) {
+                const dismissed = delivery.wicket.playerOut || simulationState.striker;
+
+                if (dismissed === simulationState.striker) {
+                    simulationState.striker = `Batter ${simulationState.nextBatterIndex}`;
+                    simulationState.nextBatterIndex += 1;
+                } else if (dismissed === simulationState.nonStriker) {
+                    simulationState.nonStriker = `Batter ${simulationState.nextBatterIndex}`;
+                    simulationState.nextBatterIndex += 1;
+                }
+            }
 
             const inningsScores = await Ball.aggregate([
     {
@@ -291,6 +355,16 @@ if (chaseCompleted) {
                 simulationState.ballInOver++;
 
                 if (simulationState.ballInOver > 6) {
+                    // End of over: batters swap ends and the bowler changes.
+                    const temp = simulationState.striker;
+                    simulationState.striker = simulationState.nonStriker;
+                    simulationState.nonStriker = temp;
+
+                    simulationState.bowlerIndex =
+                        simulationState.bowlerIndex === 1 ? 2 : 1;
+
+                    simulationState.bowler = `Bowler ${simulationState.bowlerIndex}`;
+
                     await evaluateOverPredictions(
                         id,
                         2,

@@ -1,7 +1,7 @@
 
 import { Chat } from "../models/chat.model.js";
 import { Match } from "../models/match.model.js";
-import { moderateChatMessage } from "../services/moderation.service.js";
+import { broadcastChatToMatch } from "../services/websocket.service.js";
 
 import { ApiError } from "../utils/ApiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
@@ -19,15 +19,6 @@ export const sendChatMessage = asyncHandler(async (req, res) => {
         throw new ApiError(404, "Match not found");
     }
 
-    // AI moderation
-    const moderationResult = await moderateChatMessage(text);
-
-    if (!moderationResult.approved) {
-        throw new ApiError(
-            422,
-            "Your message was rejected by chat moderation"
-        );
-    }
     // 2. Create chat message
     const chatMessage = await Chat.create({
         match: match._id,
@@ -40,7 +31,7 @@ export const sendChatMessage = asyncHandler(async (req, res) => {
     const populatedMessage = await Chat.findById(chatMessage._id)
         .populate("user", "name");
 
-    // Broadcast approved and saved message to match subscribers.
+    // Broadcast message to match subscribers.
     broadcastChatToMatch(id, populatedMessage);
 
     return res.status(201).json({
