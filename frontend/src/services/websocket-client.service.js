@@ -6,6 +6,7 @@ export class MatchWebSocketClient {
         onCommentary,
         onChat,
         onLeaderboard,
+        onWicket,
         onStatus,
         onGap,
         onResult
@@ -17,6 +18,7 @@ export class MatchWebSocketClient {
         this.onCommentary = onCommentary;
         this.onChat = onChat;
         this.onLeaderboard = onLeaderboard;
+        this.onWicket = onWicket;
         this.onStatus = onStatus;
         this.onGap = onGap;
         this.onResult = onResult;
@@ -74,6 +76,10 @@ export class MatchWebSocketClient {
 
                     case "ball":
                         this.handleBallEvent(event);
+                        break;
+
+                    case "wicket":
+                        this.onWicket?.(event);
                         break;
 
                     case "commentary":

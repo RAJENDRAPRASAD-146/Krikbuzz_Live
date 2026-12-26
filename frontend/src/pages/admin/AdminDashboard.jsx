@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
     Activity,
@@ -8,7 +8,8 @@ import {
     AlertCircle,
     RefreshCw,
     LayoutDashboard,
-    ArrowLeft
+    ArrowLeft,
+    Volume2
 } from "lucide-react";
 
 import axiosInstance from "../../api/axios";
@@ -23,7 +24,50 @@ function AdminDashboard() {
     const [simulationLoadingId, setSimulationLoadingId] = useState(null);
     const [simulationMessage, setSimulationMessage] = useState("");
     const [simulationError, setSimulationError] = useState("");
+    const [notificationPermission, setNotificationPermission] =
+        useState("default");
 
+    // Track the last seen ball sequence per live match so new wickets
+    // can be detected without refetching the full history.
+    const lastWatchedSeqRef = useRef({});
+
+    const requestNotificationPermission = async () => {
+        if (!("Notification" in window)) {
+            setNotificationPermission("unsupported");
+            return;
+        }
+
+        if (Notification.permission === "granted") {
+            setNotificationPermission("granted");
+            return;
+        }
+
+        if (Notification.permission === "denied") {
+            setNotificationPermission("denied");
+            return;
+        }
+
+        const permission = await Notification.requestPermission();
+
+        setNotificationPermission(permission);
+    };
+
+    const notifyWicket = (match, wicket) => {
+        if (
+            notificationPermission === "granted" &&
+            "Notification" in window
+        ) {
+            new Notification(
+                `Wicket #${wicket.wicketNumber} — ${match.teamA} vs ${match.teamB}`,
+                {
+                    body: `${wicket.playerOut || wicket.batter} is out (${wicket.kind}) b ${wicket.bowler} — Innings ${wicket.innings}, Over ${wicket.over}.${wicket.ball}`,
+                    icon: "/favicon.svg",
+                    tag: `wicket-${match.matchId}-${wicket.seq}`,
+                    renotify: true
+                }
+            );
+        }
+    };
 
 
     const handleStartSimulation = async (match) => {
@@ -69,6 +113,91 @@ function AdminDashboard() {
         fetchMatches();
     }, []);
 
+    // Live updates: refresh the match table and detect new wickets
+    // across live matches every few seconds so the admin dashboard
+    // updates without a manual reload, and fire push notifications.
+    /* eslint-disable react-hooks/exhaustive-deps */
+    useEffect(() => {
+        const pollLiveUpdates = async () => {
+            try {
+                const response = await axiosInstance.get("/matches");
+                const allMatches = response.data.data || [];
+                const liveMatches = allMatches.filter(
+                    (m) => m.status === "live"
+                );
+
+                // Refresh the table quietly (no loading spinner).
+                setMatches(allMatches);
+
+                for (const match of liveMatches) {
+                    const seq = lastWatchedSeqRef.current[match.matchId];
+
+                    // First sighting: jump to the current latest seq
+                    // and don't fire stale notifications.
+                    if (seq === undefined) {
+                        const initial = await axiosInstance.get(
+                            `/matches/${match.matchId}/balls?since=0`
+                        );
+                        const balls = initial.data.data || [];
+                        lastWatchedSeqRef.current[match.matchId] =
+                            balls.reduce(
+                                (latest, ball) =>
+                                    Math.max(latest, ball.seq),
+                                0
+                            );
+                        continue;
+                    }
+
+                    const resp = await axiosInstance.get(
+                        `/matches/${match.matchId}/balls?since=${seq}`
+                    );
+
+                    const newBalls = resp.data.data || [];
+
+                    if (newBalls.length > 0) {
+                        lastWatchedSeqRef.current[match.matchId] =
+                            newBalls.reduce(
+                                (latest, ball) =>
+                                    Math.max(latest, ball.seq),
+                                seq
+                            );
+
+                        for (const ball of newBalls) {
+                            if (ball.isWicket) {
+                                const wicketNumber =
+                                    newBalls
+                                        .filter(
+                                            (b) =>
+                                                b.innings === ball.innings &&
+                                                b.isWicket &&
+                                                b.seq <= ball.seq
+                                        )
+                                        .length;
+
+                                notifyWicket(match, {
+                                    ...ball.wicket,
+                                    batter: ball.batter,
+                                    bowler: ball.bowler,
+                                    innings: ball.innings,
+                                    over: ball.over,
+                                    ball: ball.ballInOver,
+                                    wicketNumber,
+                                    seq: ball.seq
+                                });
+                            }
+                        }
+                    }
+                }
+            } catch {
+                // Silently ignore transient polling errors.
+            }
+        };
+
+        const interval = setInterval(pollLiveUpdates, 8000);
+
+        return () => clearInterval(interval);
+    }, []);
+
     const stats = [
         {
             label: "Total Matches",
@@ -110,7 +239,7 @@ function AdminDashboard() {
 
     const allowedTransitions = {
         upcoming: ["live", "abandoned"],
-        live: ["interrupted", "completed", "abandoned"],
+        live: ["completed", "abandoned"],
         interrupted: ["live", "completed", "abandoned"],
         completed: [],
         abandoned: []
@@ -187,8 +316,26 @@ function AdminDashboard() {
                             size={16}
                             className={loading ? "animate-spin" : ""}
                         />
+
                         Refresh
                     </button>
+
+                    {matches.some((m) => m.status === "live") && (
+                        <button
+                            onClick={requestNotificationPermission}
+                            disabled={notificationPermission === "granted"}
+                            className={`flex items-center gap-2 rounded-lg border px-4 py-2 text-sm transition ${
+                                notificationPermission === "granted"
+                                    ? "border-green-500/30 bg-green-500/10 text-green-400"
+                                    : "border-slate-600 text-slate-300 hover:bg-slate-700"
+                            }`}
+                        >
+                            <Volume2 size={16} />
+                            {notificationPermission === "granted"
+                                ? "Wicket Alerts On"
+                                : "Enable Wicket Alerts"}
+                        </button>
+                    )}
                 </div>
             </header>
 

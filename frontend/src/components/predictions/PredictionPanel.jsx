@@ -5,13 +5,28 @@ import { getApiErrorMessage } from "../../api/apiError";
 
 const buckets = ["0-5", "6-10", "11+"];
 
-function PredictionPanel({ matchId, matchStatus }) {
+function PredictionPanel({ matchId, matchStatus, currentOver, currentInnings }) {
     const [innings, setInnings] = useState("1");
     const [over, setOver] = useState("0");
     const [bucket, setBucket] = useState("");
     const [loading, setLoading] = useState(false);
     const [success, setSuccess] = useState("");
     const [error, setError] = useState("");
+
+    // An over is locked as soon as its first delivery is bowled, so
+    // predictions for the current in-progress over (and any completed
+    // over) cannot be submitted any more.
+    const selectedOverNumber = Number(over);
+    const selectedInnings = Number(innings);
+    const isCurrentOver =
+        currentOver > 0 &&
+        selectedInnings === currentInnings &&
+        selectedOverNumber === currentOver;
+    const isPastOver = currentOver > 0 && selectedOverNumber < currentOver;
+    const isOverLocked = isCurrentOver || isPastOver;
+    const lockMessage = isPastOver
+        ? "This over has already been completed and its predictions are locked."
+        : "The current over is locked. Pick a future over to predict.";
 
     const handleSubmit = async (event) => {
         event.preventDefault();
@@ -21,6 +36,11 @@ function PredictionPanel({ matchId, matchStatus }) {
 
         if (!bucket) {
             setError("Please select a prediction bucket.");
+            return;
+        }
+
+        if (isOverLocked) {
+            setError(lockMessage);
             return;
         }
 
@@ -96,8 +116,14 @@ function PredictionPanel({ matchId, matchStatus }) {
                                 value={over}
                                 onChange={(event) => setOver(event.target.value)}
                                 required
-                                className="w-full rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-white outline-none focus:border-brand-blue"
+                                className={`w-full rounded-xl border px-4 py-3 text-white outline-none transition focus:border-brand-blue ${isOverLocked ? "border-red-500/40 bg-red-500/5" : "border-slate-700 bg-slate-900"}`}
                             />
+
+                            {isOverLocked && (
+                                <p className="mt-1 text-xs text-red-400">
+                                    {lockMessage}
+                                </p>
+                            )}
                         </div>
                     </div>
 
@@ -142,16 +168,20 @@ function PredictionPanel({ matchId, matchStatus }) {
 
                     <button
                         type="submit"
-                        disabled={loading || !bucket}
+                        disabled={loading || !bucket || isOverLocked}
                         className="w-full rounded-xl bg-brand-gold px-5 py-3 font-bold text-slate-950 transition hover:bg-yellow-300 disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                        {loading ? "Submitting..." : "Submit Prediction"}
+                        {isOverLocked
+                            ? "Over Locked"
+                            : loading
+                                ? "Submitting..."
+                                : "Submit Prediction"}
                     </button>
 
                     <p className="text-xs leading-5 text-slate-500">
                         One prediction per user per over. Predictions lock
-                        automatically when the over starts.
-                    </p>
+                        automatically when the over starts, so you cannot
+                        submit a prediction once the over is in progress.</p>
                 </form>
             )}
         </section>

@@ -53,7 +53,7 @@ function BallByBall({ balls }) {
                     No deliveries recorded yet.
                 </p>
             ) : (
-                <div className="space-y-5">
+                <div className="max-h-[300px] overflow-y-auto pr-2 space-y-5">
                     {recentBalls.map((ball) => (
                         <div
                             key={ball._id}

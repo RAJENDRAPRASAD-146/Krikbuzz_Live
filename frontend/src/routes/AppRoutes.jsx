@@ -5,6 +5,7 @@ import Signup from "../pages/Signup";
 import Home from "../pages/Home";
 import Profile from "../pages/Profile";
 import AdminDashboard from "../pages/admin/AdminDashboard";
+import CreateMatch from "../pages/admin/CreateMatch";
 
 import ProtectedRoute from "./ProtectedRoute";
 import AdminRoute from "./AdminRoute";
@@ -29,9 +30,10 @@ function AppRoutes() {
 
             {/* Admin-only routes */}
             <Route element={<AdminRoute />}>
+                <Route path="/admin" element={<AdminDashboard />} />
                 <Route
-                    path="/admin"
-                    element={<AdminDashboard />}
+                    path="/admin/create-match"
+                    element={<CreateMatch />}
                 />
             </Route>
 

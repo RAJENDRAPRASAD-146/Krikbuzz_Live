@@ -19,12 +19,14 @@ import {
 
 import Navbar from "../components/layout/Navbar";
 import Scoreboard from "../components/scoreboard/Scoreboard";
+import Scorecard from "../components/scoreboard/Scorecard";
 import BallByBall from "../components/match/BallByBall";
 
 import {
     getMatchById,
     getMatchScoreboard,
-    getMatchBalls
+    getMatchBalls,
+    getMatchScorecard
 } from "../api/match.api";
 
 import { getApiErrorMessage } from "../api/apiError";
@@ -37,6 +39,7 @@ function MatchDetails() {
 
     const [match, setMatch] = useState(null);
     const [scoreboard, setScoreboard] = useState(null);
+    const [scorecard, setScorecard] = useState(null);
     const [balls, setBalls] = useState([]);
     const [activeTab, setActiveTab] = useState("score");
 
@@ -55,6 +58,8 @@ function MatchDetails() {
     const [leaderboardRefreshKey, setLeaderboardRefreshKey] = useState(0);
     const [incomingChatMessage, setIncomingChatMessage] = useState(null);
     const [matchResult, setMatchResult] = useState(null);
+    const [notificationPermission, setNotificationPermission] =
+        useState("default");
 
     const handleLeaderboardEvent = () => {
         setLeaderboardRefreshKey((previous) => previous + 1);
@@ -83,16 +88,56 @@ const handleCommentaryEvent = (event) => {
         setIncomingChatMessage(event);
     };
 
-const { connectionStatus: socketStatus } = useMatchSocket({
-    matchId,
-    enabled: Boolean(match),
-    since: lastSeqRef.current,
-    onBall: handleBallEvent,
-    onCommentary: handleCommentaryEvent,
-    onChat: handleChatEvent,
-    onLeaderboard: handleLeaderboardEvent,
-    onResult: (result) => setMatchResult(result)
-});
+    const requestNotificationPermission = async () => {
+        if (!("Notification" in window)) {
+            setNotificationPermission("unsupported");
+            return;
+        }
+
+        if (Notification.permission === "granted") {
+            setNotificationPermission("granted");
+            return;
+        }
+
+        if (Notification.permission === "denied") {
+            setNotificationPermission("denied");
+            return;
+        }
+
+        const permission = await Notification.requestPermission();
+
+        setNotificationPermission(permission);
+    };
+
+    const handleWicket = (event) => {
+        const { batter, bowler, wicketNumber, kind, playerOut, innings, over, ball } =
+            event || {};
+
+        // Show a browser push notification when a wicket falls.
+        if (
+            notificationPermission === "granted" &&
+            "Notification" in window
+        ) {
+            new Notification(`Wicket! ${wicketNumber}nd wicket`, {
+                body: `${playerOut || batter} is out (${kind}) b ${bowler} — Innings ${innings}, Over ${over}.${ball}`,
+                icon: "/favicon.svg",
+                tag: `wicket-${event.seq}`,
+                renotify: true
+            });
+        }
+    };
+
+    const { connectionStatus: socketStatus } = useMatchSocket({
+        matchId,
+        enabled: Boolean(match),
+        since: lastSeqRef.current,
+        onBall: handleBallEvent,
+        onCommentary: handleCommentaryEvent,
+        onChat: handleChatEvent,
+        onLeaderboard: handleLeaderboardEvent,
+        onResult: (result) => setMatchResult(result),
+        onWicket: handleWicket
+    });
 
     useEffect(() => {
         let cancelled = false;
@@ -105,11 +150,13 @@ const { connectionStatus: socketStatus } = useMatchSocket({
                 const [
                     matchResponse,
                     scoreboardResponse,
-                    ballsResponse
+                    ballsResponse,
+                    scorecardResponse
                 ] = await Promise.all([
                     getMatchById(matchId),
                     getMatchScoreboard(matchId),
-                    getMatchBalls(matchId)
+                    getMatchBalls(matchId),
+                    getMatchScorecard(matchId)
                 ]);
 
                 if (cancelled) return;
@@ -117,6 +164,7 @@ const { connectionStatus: socketStatus } = useMatchSocket({
                 setMatch(matchResponse.data);
                 setMatchResult(matchResponse.data.result || null);
                 setScoreboard(scoreboardResponse.data);
+                setScorecard(scorecardResponse.data);
                 const initialBalls = ballsResponse.data || [];
 
                 lastSeqRef.current = initialBalls.reduce(
@@ -139,6 +187,9 @@ const { connectionStatus: socketStatus } = useMatchSocket({
 
         fetchMatchDetails();
 
+        // Request browser notification permission so wicket alerts can fire.
+        requestNotificationPermission();
+
         return () => {
             cancelled = true;
         };
@@ -155,6 +206,11 @@ const { connectionStatus: socketStatus } = useMatchSocket({
                 ball.over === latestBall.over
         )
         : [];
+
+    // Over the live ball belongs to, 1-indexed (0 before any ball).
+    const currentInnings =
+        latestBall?.innings ?? match?.currentInnings ?? 1;
+    const currentOver = latestBall ? latestBall.over + 1 : 0;
 
   const tabs = [
     { id: "score", label: "Live Score", icon: Activity },
@@ -177,10 +233,11 @@ const { connectionStatus: socketStatus } = useMatchSocket({
         do {
             refreshQueuedRef.current = false;
 
-            const [ballsResponse, scoreboardResponse] =
+            const [ballsResponse, scoreboardResponse, scorecardResponse] =
                 await Promise.all([
                     getMatchBalls(matchId, lastSeqRef.current),
-                    getMatchScoreboard(matchId)
+                    getMatchScoreboard(matchId),
+                    getMatchScorecard(matchId)
                 ]);
 
             const newBalls = ballsResponse.data || [];
@@ -210,6 +267,7 @@ const { connectionStatus: socketStatus } = useMatchSocket({
             }
 
             setScoreboard(scoreboardResponse.data);
+            setScorecard(scorecardResponse.data);
 
         } while (refreshQueuedRef.current);
 
@@ -219,6 +277,66 @@ const { connectionStatus: socketStatus } = useMatchSocket({
         refreshInProgressRef.current = false;
     }
 };
+
+    // Polling fallback: when the WebSocket socket is disconnected, catch up
+    // using REST GET /api/matches/:id/balls?since=<lastSeq> so every ball
+    // after the last known sequence is still delivered to the UI.
+    const isLiveMatch = Boolean(match) && match.status === "live";
+
+    useEffect(() => {
+        if (!isLiveMatch) return;
+        if (connectionStatus === "connected") return;
+
+        let cancelled = false;
+
+        const pollBalls = async () => {
+            try {
+                const ballsResponse = await getMatchBalls(
+                    matchId,
+                    lastSeqRef.current
+                );
+
+                if (cancelled) return;
+
+                const newBalls = ballsResponse.data || [];
+
+                if (newBalls.length > 0) {
+                    lastSeqRef.current = newBalls.reduce(
+                        (latest, ball) => Math.max(latest, ball.seq),
+                        lastSeqRef.current
+                    );
+
+                    setBalls((previousBalls) => {
+                        const ballMap = new Map(
+                            previousBalls.map((ball) => [
+                                ball.seq,
+                                ball
+                            ])
+                        );
+
+                        newBalls.forEach((ball) => {
+                            ballMap.set(ball.seq, ball);
+                        });
+
+                        return Array.from(ballMap.values()).sort(
+                            (a, b) => a.seq - b.seq
+                        );
+                    });
+                }
+            } catch (error) {
+                console.error("Polling balls failed:", error);
+            }
+        };
+
+        pollBalls();
+
+        const interval = setInterval(pollBalls, 5000);
+
+        return () => {
+            cancelled = true;
+            clearInterval(interval);
+        };
+    }, [isLiveMatch, connectionStatus, matchId]);
 
     return (
         <div className="min-h-screen bg-brand-navy text-white">
@@ -284,6 +402,22 @@ const { connectionStatus: socketStatus } = useMatchSocket({
                     ? "Connection failed"
                     : "Reconnecting..."}
     </span>
+
+    {match.status === "live" && (
+        <button
+            onClick={requestNotificationPermission}
+            disabled={notificationPermission === "granted"}
+            className={`rounded-lg px-2 py-1 text-xs transition ${
+                notificationPermission === "granted"
+                    ? "bg-green-500/20 text-green-400 border-green-500/30"
+                    : "border-slate-600 text-slate-400 hover:bg-slate-700 hover:text-white"
+            }`}
+        >
+            {notificationPermission === "granted"
+                ? "Notifications On"
+                : "Enable Wicket Alerts"}
+        </button>
+    )}
 </div>
 
                                 <span className={`rounded-full px-3 py-1.5 text-xs font-bold uppercase ${
@@ -376,7 +510,11 @@ const { connectionStatus: socketStatus } = useMatchSocket({
                                     scoreboard={scoreboard}
                                     match={match}
                                 />
-                                {matchResult && (
+                                <Scorecard
+                                    scorecard={scorecard}
+                                    match={match}
+                                />
+                                {matchResult && match.status === "completed" && (
     <section className="mt-4 rounded-2xl border border-yellow-500/30 bg-linear-to-br from-yellow-500/10 to-brand-card p-5">
         <div className="flex items-center gap-2">
             <Trophy className="h-5 w-5 text-yellow-400" />
@@ -481,6 +619,8 @@ const { connectionStatus: socketStatus } = useMatchSocket({
                             <PredictionPanel
                                 matchId={matchId}
                                 matchStatus={match.status}
+                                currentOver={currentOver}
+                                currentInnings={currentInnings}
                             />
                         )}
 

@@ -44,7 +44,7 @@ function AICommentary({ commentary = [], connectionStatus }) {
                     </p>
                 </div>
             ) : (
-                <div className="space-y-3">
+                <div className="max-h-[340px] overflow-y-auto space-y-3 pr-2">
                     {commentary.map((item) => (
                         <article
                             key={`${item.seq}-${item.createdAt}`}

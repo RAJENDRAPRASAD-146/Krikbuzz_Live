@@ -1,6 +1,6 @@
 
-import { useState } from "react";
-import { Bot, Send, User, Loader2, Sparkles } from "lucide-react";
+import { useState, useRef, useEffect } from "react";
+import { Bot, Send, User, Loader2, Sparkles, Volume2, Pause, Play, X } from "lucide-react";
 
 import { askMatchQuestion } from "../../api/ai.api";
 
@@ -9,6 +9,82 @@ const AskMatch = ({ matchId }) => {
     const [messages, setMessages] = useState([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
+
+    // Voice state
+    const [speakingMessageId, setSpeakingMessageId] = useState(null);
+    const [voicePaused, setVoicePaused] = useState(false);
+    const utteranceRef = useRef(null);
+    const synthRef = useRef(null);
+
+    useEffect(() => {
+        synthRef.current = window.speechSynthesis;
+
+        return () => {
+            if (synthRef.current) {
+                synthRef.current.cancel();
+            }
+        };
+    }, []);
+
+    const speak = (text, messageId) => {
+        if (!window.speechSynthesis) {
+            setError("Voice synthesis is not supported in this browser.");
+            return;
+        }
+
+        window.speechSynthesis.cancel();
+
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.rate = 1;
+        utterance.pitch = 1;
+        utterance.volume = 1;
+
+        utterance.onstart = () => {
+            setSpeakingMessageId(messageId);
+            setVoicePaused(false);
+        };
+
+        utterance.onend = () => {
+            if (speakingMessageId === messageId) {
+                setSpeakingMessageId(null);
+                setVoicePaused(false);
+            }
+        };
+
+        utterance.onerror = () => {
+            if (speakingMessageId === messageId) {
+                setSpeakingMessageId(null);
+                setVoicePaused(false);
+            }
+        };
+
+        utteranceRef.current = utterance;
+        window.speechSynthesis.speak(utterance);
+    };
+
+    const pauseVoice = () => {
+        if (window.speechSynthesis && window.speechSynthesis.speaking) {
+            window.speechSynthesis.pause();
+            setVoicePaused(true);
+        }
+    };
+
+    const resumeVoice = () => {
+        if (window.speechSynthesis && window.speechSynthesis.paused) {
+            window.speechSynthesis.resume();
+            setVoicePaused(false);
+        }
+    };
+
+    const stopVoice = () => {
+        if (window.speechSynthesis) {
+            window.speechSynthesis.cancel();
+            setSpeakingMessageId(null);
+            setVoicePaused(false);
+        }
+    };
+
+    const isSpeaking = (messageId) => speakingMessageId === messageId;
 
     const handleAskQuestion = async (e) => {
         e.preventDefault();
@@ -51,6 +127,9 @@ const AskMatch = ({ matchId }) => {
                 ...previous,
                 aiMessage
             ]);
+
+            // Auto-speak the AI answer
+            speak(response.data.answer, aiMessage.id);
         } catch (err) {
             setError(
                 err.response?.data?.message ||
@@ -156,7 +235,52 @@ const AskMatch = ({ matchId }) => {
                             <p className="whitespace-pre-wrap text-sm leading-relaxed">
                                 {message.content}
                             </p>
+
+                            {message.role === "assistant" && (
+                                <div className="mt-3 flex items-center gap-2">
+                                    {isSpeaking(message.id) ? (
+                                        voicePaused ? (
+                                            <button
+                                                onClick={resumeVoice}
+                                                className="flex items-center gap-1 rounded-lg bg-amber-500/20 px-2 py-1.5 text-xs text-amber-400 hover:bg-amber-500/30"
+                                            >
+                                                <Play size={14} />
+                                                Resume
+                                            </button>
+                                        ) : (
+                                            <button
+                                                onClick={pauseVoice}
+                                                className="flex items-center gap-1 rounded-lg bg-amber-500/20 px-2 py-1.5 text-xs text-amber-400 hover:bg-amber-500/30"
+                                            >
+                                                <Pause size={14} />
+                                                Pause
+                                            </button>
+                                        )
+                                    ) : (
+                                        <button
+                                            onClick={() => speak(message.content, message.id)}
+                                            className="flex items-center gap-1 rounded-lg border border-slate-600 px-2 py-1.5 text-xs text-slate-300 hover:bg-slate-700 hover:text-white"
+                                        >
+                                            <Volume2 size={14} />
+                                            Speak
+                                        </button>
+                                    )}
+
+                                    <button
+                                        onClick={stopVoice}
+                                        className="flex items-center gap-1 rounded-lg border border-red-500/30 px-2 py-1.5 text-xs text-red-400 hover:bg-red-500/10"
+                                    >
+                                        <X size={14} />
+                                    </button>
+                                </div>
+                            )}
                         </div>
+
+                        {message.role === "user" && (
+                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-700">
+                                <User className="h-5 w-5 text-slate-300" />
+                            </div>
+                        )}
                     </div>
                 ))}
 

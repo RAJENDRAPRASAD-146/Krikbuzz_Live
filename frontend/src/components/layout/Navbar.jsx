@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "react-router-dom";
-import { Trophy, UserCircle, LogOut } from "lucide-react";
+import { Trophy, UserCircle, LogOut, Plus } from "lucide-react";
 import { useAuth } from "../../hooks/useAuth";
 
 function Navbar() {
@@ -42,12 +42,22 @@ function Navbar() {
                     </Link>
 
                     {user?.role === "admin" && (
-                        <Link
-                            to="/admin"
-                            className="text-sm text-brand-gold"
-                        >
-                            Admin
-                        </Link>
+                        <>
+                            <Link
+                                to="/admin"
+                                className="text-sm text-brand-gold"
+                            >
+                                Admin
+                            </Link>
+
+                            <Link
+                                to="/admin/create-match"
+                                className="flex items-center gap-2 rounded-lg border border-brand-gold/20 px-3 py-2 text-xs text-brand-gold hover:bg-brand-gold/10"
+                            >
+                                <Plus size={14} />
+                                Create Match
+                            </Link>
+                        </>
                     )}
 
                     <button

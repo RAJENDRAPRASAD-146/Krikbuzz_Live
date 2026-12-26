@@ -22,6 +22,14 @@ export const getMatchScoreboard = async (matchId) => {
     return response.data;
 };
 
+export const getMatchScorecard = async (matchId) => {
+    const response = await axiosInstance.get(
+        `/matches/${matchId}/scorecard`
+    );
+
+    return response.data;
+};
+
 export const getMatchBalls = async (matchId, since = 0) => {
     const response = await axiosInstance.get(
         `/matches/${matchId}/balls`,
@@ -29,6 +37,12 @@ export const getMatchBalls = async (matchId, since = 0) => {
             params: { since }
         }
     );
+
+    return response.data;
+};
+
+export const createMatch = async (matchData) => {
+    const response = await axiosInstance.post("/matches", matchData);
 
     return response.data;
 };

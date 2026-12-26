@@ -9,7 +9,8 @@ export function useMatchSocket({
     onCommentary,
     onChat,
     onLeaderboard,
-    onResult
+    onResult,
+    onWicket
 }) {
     const [connectionStatus, setConnectionStatus] =
         useState("disconnected");
@@ -24,14 +25,16 @@ export function useMatchSocket({
         onChat,
         onLeaderboard,
         onResult,
+        onWicket,
     };
-}, [
-    onBall,
-    onCommentary,
-    onChat,
-    onLeaderboard,
-    onResult,
-]);
+    }, [
+        onBall,
+        onCommentary,
+        onChat,
+        onLeaderboard,
+        onResult,
+        onWicket,
+    ]);
 
     useEffect(() => {
         if (!enabled || !matchId) return;
@@ -51,6 +54,9 @@ export function useMatchSocket({
 
             onLeaderboard: (event) =>
                 callbacksRef.current.onLeaderboard?.(event),
+
+            onWicket: (event) =>
+                callbacksRef.current.onWicket?.(event),
 
             onStatus: (status) =>
                 setConnectionStatus(status),
